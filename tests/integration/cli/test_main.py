@@ -215,6 +215,33 @@ def test_main_special_flags_bypass_invalid_config(
     assert "interfacy" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize(
+    ("config", "detail"),
+    [
+        ('[appearance]\nlayout = "missing_config_module:Layout"\n', "missing_config_module:Layout"),
+        ('[appearance]\nlayout = "datetime:date"\n', "datetime:date"),
+        ('[flags]\ntranslation_mode = "invalid"\n', "translation_mode"),
+    ],
+)
+def test_main_reports_config_resolution_failure(
+    config: str,
+    detail: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    config_path = tmp_path / "config.toml"
+    config_path.write_text(config, encoding="utf-8")
+    monkeypatch.setenv("INTERFACY_CONFIG", str(config_path))
+
+    assert main(["--help"]) == ExitCode.CONFIGURATION
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.startswith("interfacy:")
+    assert detail in captured.err
+
+
 def test_main_missing_target_is_argparse_usage_error(capsys: pytest.CaptureFixture[str]) -> None:
     assert main([]) == ExitCode.USAGE
     assert "TARGET" in capsys.readouterr().err

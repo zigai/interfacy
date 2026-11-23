@@ -237,8 +237,10 @@ def _import_symbol(value: str) -> Any:
     module_name, symbol_name = value.split(":", 1)
     try:
         module = import_module(module_name)
-    except ImportError as e:
-        raise ConfigurationError(f"Cannot import config module '{module_name}': {e}") from e
+    except Exception as e:
+        raise ConfigurationError(
+            f"Cannot import config symbol {value!r}: {type(e).__name__}"
+        ) from e
 
     try:
         return getattr(module, symbol_name)
@@ -250,7 +252,15 @@ def _import_symbol(value: str) -> Any:
 
 def _resolve_symbol_value(value: str) -> Any:
     symbol = _import_symbol(value)
-    return symbol() if isinstance(symbol, type) else symbol
+    if not isinstance(symbol, type):
+        return symbol
+
+    try:
+        return symbol()
+    except Exception as e:
+        raise ConfigurationError(
+            f"Cannot construct config symbol {value!r}: {type(e).__name__}"
+        ) from e
 
 
 @cache
@@ -325,7 +335,7 @@ def _is_flag_strategy(value: Any) -> TypeGuard[FlagStrategy]:
 
 
 def _has_default_flag_options(config: dict[str, Any]) -> bool:
-    return bool(config.get("flag_style") or config.get("translation_mode"))
+    return config.get("flag_style") is not None or config.get("translation_mode") is not None
 
 
 def _resolve_flag_strategy(value: Any, config: dict[str, Any]) -> FlagStrategy:
@@ -352,10 +362,14 @@ def _resolve_flag_strategy(value: Any, config: dict[str, Any]) -> FlagStrategy:
         raise ConfigurationError("flag_strategy symbol must resolve to a flag strategy")
 
     if is_default_name:
-        return DefaultFlagStrategy(
-            style=config.get("flag_style") or "required_positional",
-            translation_mode=config.get("translation_mode") or "kebab",
-        )
+        translation_mode = config.get("translation_mode")
+        try:
+            return DefaultFlagStrategy(
+                style=config.get("flag_style") or "required_positional",
+                translation_mode="kebab" if translation_mode is None else translation_mode,
+            )
+        except (TypeError, ValueError) as e:
+            raise ConfigurationError(f"Invalid flags.translation_mode: {e}") from e
 
     raise ConfigurationError(f"Unknown flag_strategy value: {value}")
 
