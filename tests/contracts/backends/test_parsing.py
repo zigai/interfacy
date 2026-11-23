@@ -141,6 +141,17 @@ def test_list_option_rejects_unknown_option(backend: str, option: str) -> None:
         parser.invoke(args=["--items", "one", option, "two"])
 
 
+@pytest.mark.parametrize("backend", ["argparse", "click"])
+def test_separator_routes_tokens_to_positional_after_list_option(backend: str) -> None:
+    def collect(name: str, *, items: list[str] | None = None) -> tuple[str, list[str] | None]:
+        return name, items
+
+    parser = Interfacy(backend=backend)
+    parser.add_command(collect)
+
+    assert parser.invoke(args=["--items", "one", "--", "--literal"]) == ("--literal", ["one"])
+
+
 class TestPowFunctionParsing:
     @pytest.mark.parametrize("parser", ["argparse_kw_only", "click_kw_only"], indirect=True)
     def test_kw_only_abbrev_collision_skips_second_short(self, parser: Interfacy):

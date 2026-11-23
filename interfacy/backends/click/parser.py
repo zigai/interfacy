@@ -84,8 +84,10 @@ class InterfacyOptionParser(_BaseOptionParser):
         return any(_NEGATIVE_NUMBER.match(opt) for opt in (*self._short_opt, *self._long_opt))
 
     def _token_looks_like_option(self, arg_text: str) -> bool:
-        return len(arg_text) > 1 and arg_text[:1] in self._opt_prefixes and (
-            not _NEGATIVE_NUMBER.match(arg_text) or self._has_negative_number_options()
+        return (
+            len(arg_text) > 1
+            and arg_text[:1] in self._opt_prefixes
+            and (not _NEGATIVE_NUMBER.match(arg_text) or self._has_negative_number_options())
         )
 
     def _subcommand_index(self, args: list[str]) -> int | None:
@@ -143,17 +145,8 @@ class InterfacyOptionParser(_BaseOptionParser):
         # Click inserts an attached value ahead of the remaining argv tokens.
         if len(state.rargs) > self._remaining_count:
             collected.append(state.rargs.pop(0))
-        while state.rargs:
-            next_rarg = state.rargs[0]
-            if next_rarg == "--":
-                state.rargs.pop(0)
-                collected.extend(state.rargs)
-                state.rargs.clear()
-                break
 
-            if self._token_looks_like_option(next_rarg):
-                break
-
+        while state.rargs and not self._token_looks_like_option(state.rargs[0]):
             collected.append(state.rargs.pop(0))
 
         return tuple(collected)
