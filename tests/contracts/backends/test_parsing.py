@@ -128,6 +128,19 @@ def test_late_initializer_list_rejects_missing_values_and_unknown_options(
     assert executed == []
 
 
+@pytest.mark.parametrize("backend", ["argparse", "click"])
+@pytest.mark.parametrize("option", ["--typo", "-x"])
+def test_list_option_rejects_unknown_option(backend: str, option: str) -> None:
+    def collect(items: list[str] | None = None) -> list[str] | None:
+        return items
+
+    parser = Interfacy(backend=backend)
+    parser.add_command(collect)
+
+    with pytest.raises(UsageError, match="unknown option"):
+        parser.invoke(args=["--items", "one", option, "two"])
+
+
 class TestPowFunctionParsing:
     @pytest.mark.parametrize("parser", ["argparse_kw_only", "click_kw_only"], indirect=True)
     def test_kw_only_abbrev_collision_skips_second_short(self, parser: Interfacy):

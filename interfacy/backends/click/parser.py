@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
 from typing import Any, Protocol
 
 import click
@@ -31,7 +30,6 @@ def _click_parser_symbol(name: str) -> Any:
 
 _BaseOptionParser: type[Any] = _click_parser_symbol("_OptionParser")
 _BaseArgument: type[Any] = _click_parser_symbol("_Argument")
-_normalize_opt: Callable[[str, Any], str] = _click_parser_symbol("_normalize_opt")
 _NEGATIVE_NUMBER = re.compile(r"^-\d+$|^-\d*\.\d+$")
 
 
@@ -68,7 +66,10 @@ class InterfacyOptionParser(_BaseOptionParser):
 
         return result
 
+    _remaining_count: int = 0
+
     def _process_opts(self, arg: str, state: ParsingStateLike) -> None:
+        self._remaining_count = len(state.rargs)
         # Match argparse: a negative number is a value unless an option looks like one.
         if not _NEGATIVE_NUMBER.match(arg) or self._has_negative_number_options():
             super()._process_opts(arg, state)
@@ -83,24 +84,9 @@ class InterfacyOptionParser(_BaseOptionParser):
         return any(_NEGATIVE_NUMBER.match(opt) for opt in (*self._short_opt, *self._long_opt))
 
     def _token_looks_like_option(self, arg_text: str) -> bool:
-        if arg_text == "--":
-            return True
-        if not arg_text or arg_text[:1] not in self._opt_prefixes or len(arg_text) == 1:
-            return False
-
-        option_token = arg_text.split("=", 1)[0]
-        normalized = _normalize_opt(option_token, self.ctx)
-        if normalized in self._long_opt or normalized in self._short_opt:
-            return True
-
-        if arg_text.startswith("-") and not arg_text.startswith("--") and len(arg_text) > 2:
-            prefix = arg_text[0]
-            for ch in arg_text[1:]:
-                short_opt = _normalize_opt(f"{prefix}{ch}", self.ctx)
-                if short_opt in self._short_opt:
-                    return True
-
-        return False
+        return len(arg_text) > 1 and arg_text[:1] in self._opt_prefixes and (
+            not _NEGATIVE_NUMBER.match(arg_text) or self._has_negative_number_options()
+        )
 
     def _subcommand_index(self, args: list[str]) -> int | None:
         command = self.ctx.command
@@ -154,6 +140,9 @@ class InterfacyOptionParser(_BaseOptionParser):
             )
 
         collected: list[str] = []
+        # Click inserts an attached value ahead of the remaining argv tokens.
+        if len(state.rargs) > self._remaining_count:
+            collected.append(state.rargs.pop(0))
         while state.rargs:
             next_rarg = state.rargs[0]
             if next_rarg == "--":
