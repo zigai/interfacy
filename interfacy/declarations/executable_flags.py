@@ -48,7 +48,6 @@ class ExecutableAction:
     """A detected flag whose handler is completed by the invocation owner."""
 
     flag: ExecutableFlag
-    display_result_fn: Callable[[Any], Any] = print
 
 
 def _normalize_flag_tuple(value: tuple[str, ...] | Sequence[str] | str) -> tuple[str, ...]:

@@ -417,7 +417,7 @@ class InterfacyCore:
             raise InterfacyExit(
                 execute_executable_flag(
                     e.action.flag,
-                    display_result_fn=e.action.display_result_fn,
+                    display_result_fn=self.runtime_policy.result_display_fn,
                 )
             ) from None
 

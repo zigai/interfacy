@@ -228,7 +228,10 @@ class InvocationRuntime:
 
     def _complete_action(self, action: ExecutableAction) -> NoReturn:
         try:
-            code = execute_executable_flag(action.flag, display_result_fn=action.display_result_fn)
+            code = execute_executable_flag(
+                action.flag,
+                display_result_fn=self._policy.result_display_fn,
+            )
         except Exception as e:
             raise InvocationError(_parse_error_code(e), e) from e
 
@@ -238,7 +241,7 @@ class InvocationRuntime:
         try:
             code = await execute_executable_flag_async(
                 action.flag,
-                display_result_fn=action.display_result_fn,
+                display_result_fn=self._policy.result_display_fn,
             )
         except Exception as e:
             raise InvocationError(_parse_error_code(e), e) from e

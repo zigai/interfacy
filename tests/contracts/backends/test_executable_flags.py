@@ -28,6 +28,27 @@ def test_root_executable_flag_runs_before_command_dispatch(parser, capsys) -> No
     assert "interfacy 1.2.3" in captured.out + captured.err
 
 
+@pytest.mark.parametrize("backend", ["argparse", "click"])
+def test_executable_flag_uses_configured_result_printer(
+    backend: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    printed: list[object] = []
+    parser = Interfacy(
+        backend=backend,
+        print_result=True,
+        print_result_func=printed.append,
+        executable_flags=[_version_flag("version output")],
+    )
+    parser.add_command(greet)
+
+    with pytest.raises(SystemExit) as exit_info:
+        parser.run(args=["--version"])
+
+    assert exit_info.value.code == 0
+    assert printed == ["version output"]
+    assert capsys.readouterr().out == ""
+
+
 @pytest.mark.parametrize("parser", ["argparse_req_pos", "click_req_pos"], indirect=True)
 def test_leaf_command_executable_flag_runs_on_command_level(parser, capsys) -> None:
     about_flag = ExecutableFlag(
