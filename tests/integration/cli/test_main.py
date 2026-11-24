@@ -79,6 +79,23 @@ def test_resolve_target_file_path(tmp_path: Path) -> None:
     assert target() == "ok"
 
 
+def test_resolve_target_file_path_restores_sys_path(tmp_path: Path) -> None:
+    module_path = tmp_path / "entry.py"
+    _write_module(module_path, "def hello():\n    return 'ok'\n")
+    broken_path = tmp_path / "broken.py"
+    _write_module(broken_path, "raise RuntimeError('boom')\n")
+
+    before = list(sys.path)
+    assert str(tmp_path) not in before
+
+    resolve_target(f"{module_path}:hello")
+    assert sys.path == before
+
+    with pytest.raises(RuntimeError, match="boom"):
+        resolve_target(f"{broken_path}:hello")
+    assert sys.path == before
+
+
 def test_split_target_windows_drive_path() -> None:
     module_ref, symbol_ref = split_target(r"C:\tmp\entry.py:hello")
     assert module_ref == r"C:\tmp\entry.py"

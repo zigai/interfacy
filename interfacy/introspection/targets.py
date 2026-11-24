@@ -37,10 +37,21 @@ def load_module_from_path(path: Path) -> ModuleType:
     module = module_from_spec(spec)
     sys.modules[module_name] = module
     module_dir = str(path.parent)
-    if module_dir not in sys.path:
+    added_to_path = module_dir not in sys.path
+    if added_to_path:
         sys.path.insert(0, module_dir)
 
-    spec.loader.exec_module(module)
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        sys.modules.pop(module_name, None)
+        raise
+    finally:
+        if added_to_path:
+            try:
+                sys.path.remove(module_dir)
+            except ValueError:
+                pass
 
     module.__dict__["__interfacy_target_display__"] = str(path)
 
