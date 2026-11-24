@@ -362,6 +362,32 @@ def test_alias_added_by_a_schema_plugin_selects_its_command(parser) -> None:
     assert parser.invoke(args=["hello", "--name", "Ada"]) == "Ada"
 
 
+class AddCommandPlugin(InterfacyPlugin):
+    name = "add_command"
+
+    def transform_schema(self, context, schema):
+        if "extra" in schema.commands:
+            return schema
+        base = schema.commands["greet"]
+        schema.commands["extra"] = replace(
+            base,
+            canonical_name="extra",
+            cli_name="extra",
+            aliases=("x",),
+            raw_description="Extra command",
+        )
+        return schema
+
+
+@pytest.mark.parametrize("parser", ["argparse_kw_only", "click_kw_only"], indirect=True)
+def test_command_added_by_a_schema_plugin_can_be_invoked(parser) -> None:
+    parser.add_plugin(AddCommandPlugin())
+    parser.add_command(_keyword_only_name, name="greet")
+
+    assert parser.invoke(args=["extra", "--name", "Ada"]) == "Ada"
+    assert parser.invoke(args=["x", "--name", "Ada"]) == "Ada"
+
+
 class HelpContentPlugin(InterfacyPlugin):
     name = "help_content"
 

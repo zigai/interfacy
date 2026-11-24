@@ -695,10 +695,10 @@ class InterfacyCore:
             return command
 
     def _resolve_deferred(self, canonical: str) -> None:
-        entry = self.registry.commands[canonical]
-        deferred = entry.deferred
-        if deferred is None:
+        entry = self.registry.commands.get(canonical)
+        if entry is None or entry.deferred is None:
             return
+        deferred = entry.deferred
 
         try:
             target = deferred.target.load()
