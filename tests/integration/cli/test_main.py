@@ -242,6 +242,25 @@ def test_main_reports_config_resolution_failure(
     assert detail in captured.err
 
 
+def test_main_config_import_failure_names_the_failing_dependency(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    (tmp_path / "layout_module_with_broken_import.py").write_text(
+        "import dependency_that_is_not_installed\n", encoding="utf-8"
+    )
+    monkeypatch.syspath_prepend(str(tmp_path))
+    config_path = tmp_path / "config.toml"
+    config_path.write_text(
+        '[appearance]\nlayout = "layout_module_with_broken_import:Layout"\n', encoding="utf-8"
+    )
+    monkeypatch.setenv("INTERFACY_CONFIG", str(config_path))
+
+    assert main(["--help"]) == ExitCode.CONFIGURATION
+    assert "dependency_that_is_not_installed" in capsys.readouterr().err
+
+
 def test_main_missing_target_is_argparse_usage_error(capsys: pytest.CaptureFixture[str]) -> None:
     assert main([]) == ExitCode.USAGE
     assert "TARGET is required" in capsys.readouterr().err

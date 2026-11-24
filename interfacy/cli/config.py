@@ -239,7 +239,7 @@ def _import_symbol(value: str) -> Any:
         module = import_module(module_name)
     except Exception as e:
         raise ConfigurationError(
-            f"Cannot import config symbol {value!r}: {type(e).__name__}"
+            f"Cannot import config symbol {value!r}: {type(e).__name__}: {e}"
         ) from e
 
     try:
@@ -259,7 +259,7 @@ def _resolve_symbol_value(value: str) -> Any:
         return symbol()
     except Exception as e:
         raise ConfigurationError(
-            f"Cannot construct config symbol {value!r}: {type(e).__name__}"
+            f"Cannot construct config symbol {value!r}: {type(e).__name__}: {e}"
         ) from e
 
 
