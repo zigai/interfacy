@@ -572,6 +572,7 @@ class InterfacyCore:
             plugin_manager=self.plugin_manager,
             pipes=self.pipes,
             flag_strategy=self.flag_strategy,
+            type_parser=self.type_parser,
             last_schema=self.last_schema,
             compiled=self.compiler.compiled,
         )
@@ -583,6 +584,7 @@ class InterfacyCore:
             pipes=self.pipes,
             flag_strategy=self.flag_strategy,
         )
+        self.type_parser = snapshot.type_parser
         self.last_schema = snapshot.last_schema
         self.compiler.compiled = snapshot.compiled
 

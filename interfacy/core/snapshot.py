@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
+
+from strto import StrToTypeParser
 
 from interfacy.core.compiler import CompiledParser
 from interfacy.core.pipe_state import PipeState, PipeStateSnapshot
@@ -26,6 +29,8 @@ class CoreSnapshot:
     compiled: CompiledParser | None
     command_translations: dict[str, str]
     argument_translations: dict[str, str]
+    type_parser: StrToTypeParser
+    type_parsers: dict[Any, Any]
 
     @classmethod
     def capture(
@@ -35,6 +40,7 @@ class CoreSnapshot:
         plugin_manager: PluginManager,
         pipes: PipeState,
         flag_strategy: FlagStrategy,
+        type_parser: StrToTypeParser,
         last_schema: ParserSchema | None,
         compiled: CompiledParser | None,
     ) -> CoreSnapshot:
@@ -54,6 +60,8 @@ class CoreSnapshot:
             compiled=compiled,
             command_translations=dict(flag_strategy.command_translator.translations),
             argument_translations=dict(flag_strategy.argument_translator.translations),
+            type_parser=type_parser,
+            type_parsers=dict(type_parser.parsers),
         )
 
     def restore_components(
@@ -64,7 +72,7 @@ class CoreSnapshot:
         pipes: PipeState,
         flag_strategy: FlagStrategy,
     ) -> None:
-        """Restore the captured registry, plugin, pipe, and name-translation state in place."""
+        """Restore the captured registry, plugin, pipe, type-parser, and translation state."""
         registry.restore(
             self.registry_commands,
             self.registry_names,
@@ -80,6 +88,8 @@ class CoreSnapshot:
         flag_strategy.command_translator.translations.update(self.command_translations)
         flag_strategy.argument_translator.translations.clear()
         flag_strategy.argument_translator.translations.update(self.argument_translations)
+        self.type_parser.parsers.clear()
+        self.type_parser.parsers.update(self.type_parsers)
 
 
 __all__ = ["CoreSnapshot"]

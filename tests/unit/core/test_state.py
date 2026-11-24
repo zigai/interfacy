@@ -247,6 +247,28 @@ def test_variadic_parent_option_before_subcommand_preserves_subcommand(
     assert parser.invoke(args=["--values=1", "show"]) == ([1], "n")
 
 
+def test_scoped_invoke_restores_type_parsers_after_inline_plugin_setup(
+    parser: Interfacy,
+) -> None:
+    class Marker:
+        def __init__(self, raw: str) -> None:
+            self.raw = raw
+
+    class AddTypePlugin(InterfacyPlugin):
+        name = "add-type-inline-plugin"
+
+        def configure(self, context) -> None:
+            context.register_type_parser(Marker, Marker)
+
+    def trigger(x: int) -> int:
+        parser.apply_setup(plugins=[AddTypePlugin()])
+        return x
+
+    assert Marker not in parser.type_parser.parsers
+    assert parser.invoke(trigger, args=["1"]) == 1
+    assert Marker not in parser.type_parser.parsers
+
+
 @pytest.mark.parametrize("depth", [0, True, "2"])
 def test_constructor_rejects_invalid_model_expansion_max_depth(depth: object) -> None:
     with pytest.raises(ConfigurationError, match="model_expansion_max_depth"):
