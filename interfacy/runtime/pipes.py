@@ -55,8 +55,8 @@ def is_cli_supplied(
 
     For collection types (list, tuple, set), argparse returns an empty collection when nargs='*' and no CLI args are provided.
     """
-    if cli_supplied_parameters is not None and parameter.name in cli_supplied_parameters:
-        return True
+    if cli_supplied_parameters is not None:
+        return parameter.name in cli_supplied_parameters
 
     if not present:
         return False
@@ -222,6 +222,7 @@ def validate_required_pipe_targets(
     parameters: dict[str, Parameter],
     cli_supplied_parameters: set[str] | None = None,
     expanded_fields: dict[str, set[str]] | None = None,
+    piped_parameters: set[str] | None = None,
 ) -> dict[str, Any]:
     """Validate that required pipe targets were supplied by CLI or stdin."""
     updated = dict(arguments)
@@ -230,7 +231,7 @@ def validate_required_pipe_targets(
         if parameter is None:
             raise ConfigurationError(f"Pipe target references unknown parameter '{param_name}'")
 
-        if not parameter.is_required:
+        if not parameter.is_required or (piped_parameters and param_name in piped_parameters):
             continue
         if expanded_fields and expanded_fields.get(param_name, set()).intersection(updated):
             continue
@@ -264,6 +265,7 @@ def apply_pipe_values(
     """Return a new argument mapping with piped stdin applied."""
     updated = dict(arguments)
     chunks = get_chunks(data, config)
+    piped_parameters: set[str] = set()
 
     for param_name, raw_chunk in zip(config.targets, chunks, strict=False):
         parameter = parameters.get(param_name)
@@ -298,6 +300,7 @@ def apply_pipe_values(
             ) from e
 
         updated[param_name] = parsed
+        piped_parameters.add(param_name)
         if config.priority == "pipe":
             for field_name in fields:
                 updated.pop(field_name, None)
@@ -308,4 +311,5 @@ def apply_pipe_values(
         parameters=parameters,
         cli_supplied_parameters=cli_supplied_parameters,
         expanded_fields=expanded_fields,
+        piped_parameters=piped_parameters,
     )

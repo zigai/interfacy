@@ -295,6 +295,25 @@ class TestPipeExecution:
         assert parser.invoke(args=[]) == ("one", "two\nthree")
 
     @pytest.mark.parametrize("parser", ["argparse_req_pos", "click_req_pos"], indirect=True)
+    def test_required_boolean_pipe_uses_only_explicit_cli_flags(
+        self, parser: Interfacy, pipe_stdin
+    ):
+        def command(enabled: bool) -> bool:
+            return enabled
+
+        parser.add_command(command, pipe_targets="enabled")
+
+        pipe_stdin("true")
+        assert parser.invoke(args=[]) is True
+        pipe_stdin("false")
+        assert parser.invoke(args=[]) is False
+        pipe_stdin("false")
+        assert parser.invoke(args=["--enabled"]) is True
+        pipe_stdin("")
+        with pytest.raises(PipeInputError, match="no piped value"):
+            parser.invoke(args=[])
+
+    @pytest.mark.parametrize("parser", ["argparse_req_pos", "click_req_pos"], indirect=True)
     def test_piped_fixed_tuple(self, parser: Interfacy, pipe_stdin):
         def collect(pair: tuple[int, str]) -> tuple[int, str]:
             return pair
