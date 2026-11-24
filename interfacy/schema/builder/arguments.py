@@ -3,7 +3,6 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from inspect import Parameter as InspectParameter
-from types import GenericAlias
 from typing import Any
 
 from objinspect import Parameter
@@ -15,6 +14,7 @@ from interfacy.introspection.annotations import (
     is_bool_annotation,
     resolve_type_alias,
     simplified_type_name,
+    var_keyword_mapping_parameter,
 )
 from interfacy.models import unwrap_optional
 from interfacy.naming.abbreviations import NoAbbreviations
@@ -390,26 +390,6 @@ class ArgumentBuilder:
             settings=settings,
             pipe_param_names=pipe_param_names,
         ).build(model_type=model_type, is_optional_model=is_optional_model)
-
-
-def var_keyword_mapping_parameter(param: Parameter) -> Parameter:
-    """
-    Describe `**kwargs: T` as an optional `dict[str, T]` value, as Python types it.
-
-    Args:
-        param (Parameter): Inspected VAR_KEYWORD parameter.
-    """
-    annotation: Any = dict
-    if param.is_typed and param.type is not Any:
-        annotation = GenericAlias(dict, (str, param.type))
-
-    return Parameter(
-        name=param.name,
-        kind=param.kind,
-        annotation=annotation,
-        default=None,
-        description=param.description,
-    )
 
 
 def normalize_parameter_annotation(annotation: Any) -> Any:

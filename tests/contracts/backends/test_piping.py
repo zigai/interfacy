@@ -279,6 +279,26 @@ class TestPipeExecution:
         assert parser.invoke(args=[]) == ("one", "two\nthree")
 
     @pytest.mark.parametrize("parser", ["argparse_req_pos", "click_req_pos"], indirect=True)
+    def test_piped_variadic_arguments(self, parser: Interfacy, pipe_stdin):
+        def collect(*values: int) -> tuple[int, ...]:
+            return values
+
+        parser.add_command(collect, pipe_targets="values")
+        pipe_stdin("1\n2\n3")
+
+        assert parser.invoke(args=[]) == (1, 2, 3)
+
+    @pytest.mark.parametrize("parser", ["argparse_req_pos", "click_req_pos"], indirect=True)
+    def test_piped_variadic_keywords(self, parser: Interfacy, pipe_stdin):
+        def collect(**values: int) -> dict[str, int]:
+            return values
+
+        parser.add_command(collect, pipe_targets="values")
+        pipe_stdin('{"count": "4"}')
+
+        assert parser.invoke(args=[]) == {"count": 4}
+
+    @pytest.mark.parametrize("parser", ["argparse_req_pos", "click_req_pos"], indirect=True)
     def test_complex_type_dict(self, parser: Interfacy, pipe_stdin):
         """Verify piped JSON string conversion to dict."""
         parser.add_command(fn_dict_arg, pipe_targets="data")

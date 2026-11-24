@@ -2,7 +2,7 @@ import functools
 import operator
 import typing
 from collections.abc import Callable, Iterator
-from types import NoneType
+from types import GenericAlias, NoneType
 from typing import Any
 
 from objinspect import Class, Function, Method, Parameter
@@ -329,6 +329,26 @@ def _resolve_type_alias_value(annotation: Any) -> Any:
         return annotation.__value__
     except (AttributeError, NameError, RecursionError, TypeError):
         return _MISSING
+
+
+def var_keyword_mapping_parameter(param: Parameter) -> Parameter:
+    """
+    Describe `**kwargs: T` as an optional `dict[str, T]` value, as Python types it.
+
+    Args:
+        param (Parameter): Inspected VAR_KEYWORD parameter.
+    """
+    annotation: Any = dict
+    if param.is_typed and param.type is not Any:
+        annotation = GenericAlias(dict, (str, param.type))
+
+    return Parameter(
+        name=param.name,
+        kind=param.kind,
+        annotation=annotation,
+        default=None,
+        description=param.description,
+    )
 
 
 def resolve_objinspect_annotations(obj: Function | Method | Class) -> None:

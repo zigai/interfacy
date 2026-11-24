@@ -1,3 +1,5 @@
+from inspect import Parameter as InspectParameter
+from types import GenericAlias
 from typing import Any, get_origin
 
 from objinspect import Parameter
@@ -5,7 +7,11 @@ from strto import StrToTypeParser
 
 from interfacy.declarations.pipes import PipeTargets
 from interfacy.exceptions import ConfigurationError, PipeInputError
-from interfacy.introspection.annotations import list_element_type, optional_list_annotation
+from interfacy.introspection.annotations import (
+    list_element_type,
+    optional_list_annotation,
+    var_keyword_mapping_parameter,
+)
 
 
 def split_data(data: str, config: PipeTargets) -> list[str]:
@@ -53,6 +59,9 @@ def is_cli_supplied(
         return False
 
     if value is None:
+        return False
+
+    if parameter.kind is InspectParameter.VAR_POSITIONAL and value == []:
         return False
 
     if parameter.is_typed and _is_empty_collection_from_argparse(value, parameter.type):
@@ -122,6 +131,15 @@ def parse_value(
         delimiter (str | None): Delimiter for list parsing, when applicable.
         type_parser (StrToTypeParser): Parser registry for converting values.
     """
+    if parameter.kind is InspectParameter.VAR_POSITIONAL:
+        parameter = Parameter(
+            name=parameter.name,
+            kind=parameter.kind,
+            annotation=GenericAlias(list, parameter.type if parameter.is_typed else str),
+        )
+    elif parameter.kind is InspectParameter.VAR_KEYWORD:
+        parameter = var_keyword_mapping_parameter(parameter)
+
     if not parameter.is_typed:
         return raw
 
