@@ -140,6 +140,7 @@ class GroupBuilder:
             subcommands[sub_cli_name] = self.entry_command(
                 child,
                 current_path,
+                group=group,
                 parent_settings=settings,
             )
 
@@ -217,6 +218,7 @@ class GroupBuilder:
         entry: CommandEntry,
         parent_path: tuple[str, ...],
         *,
+        group: CommandGroup,
         parent_settings: EffectiveCommandSettings,
     ) -> Command:
         """
@@ -224,6 +226,7 @@ class GroupBuilder:
 
         Args:
             entry (CommandEntry): Group entry to convert.
+            group (CommandGroup): Group that owns the entry.
             parent_path (tuple[str, ...]): Command path of the parent group.
             parent_settings (EffectiveCommandSettings): Effective settings of the group.
 
@@ -241,12 +244,16 @@ class GroupBuilder:
         resolve_objinspect_annotations(obj)
 
         if isinstance(obj, (Function, Method)):
+            name = self.commands.translate_command_name(entry.name)
+            scoped_pipe = self.commands.resolve_pipe_config(
+                parent_path[-1], group.name, group.aliases, name
+            )
             return self.commands.function_command(
                 obj,
-                canonical_name=self.commands.translate_command_name(entry.name),
+                canonical_name=name,
                 description=entry.description,
                 aliases=entry.aliases,
-                pipe_config=entry.pipe_targets,
+                pipe_config=scoped_pipe or entry.pipe_targets,
                 settings=settings,
                 options=entry.options,
             )

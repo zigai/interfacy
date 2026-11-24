@@ -42,6 +42,22 @@ class Greeter:
 
 
 class TestPipeExecution:
+    @pytest.mark.parametrize("backend", ["argparse", "click"])
+    def test_pipe_to_scopes_required_group_subcommand(self, backend: str, pipe_stdin):
+        def send(message: str) -> str:
+            return message
+
+        app = Interfacy(backend=backend)
+        app.pipe_to("message", command="outbox", subcommand="send")
+        for name in ("outbox", "archive"):
+            group = CommandGroup(name)
+            group.add_command(send, name="send")
+            app.add_group(group)
+
+        pipe_stdin("piped")
+        assert app.invoke(args=["outbox", "send"]) == "piped"
+        assert app.invoke(args=["archive", "send", "cli"]) == "cli"
+
     @pytest.mark.parametrize("parser", ["argparse_req_pos", "click_req_pos"], indirect=True)
     @pytest.mark.parametrize("nested", [False, True])
     @pytest.mark.parametrize(
