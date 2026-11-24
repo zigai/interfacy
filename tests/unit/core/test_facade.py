@@ -20,6 +20,12 @@ def test_interfacy_defaults_to_argparse_backend() -> None:
     assert parser.backend == "argparse"
 
 
+@pytest.mark.parametrize("flag", ["-", "--", "---"])
+def test_help_flags_reject_all_dash_aliases(flag: str) -> None:
+    with pytest.raises(ConfigurationError, match="help_flags"):
+        Interfacy(help_flags=("--help", flag))
+
+
 @pytest.mark.parametrize("value", ["false", 0, 1, None])
 def test_sys_exit_enabled_rejects_non_boolean_values(value: Any) -> None:
     with pytest.raises(ConfigurationError, match="sys_exit_enabled"):

@@ -118,8 +118,8 @@ def validate_help_flags(value: HelpFlags) -> tuple[str, ...]:
         raise ConfigurationError("help_flags must be a sequence of flag strings")
 
     for item in value:
-        if not isinstance(item, str) or not item.startswith("-") or item == "-":
-            raise ConfigurationError("help_flags values must start with '-' or '--'")
+        if not isinstance(item, str) or not item.startswith("-") or not item.lstrip("-"):
+            raise ConfigurationError("help_flags values must start with '-' and contain a name")
     result = tuple(dict.fromkeys(value))
     if not result:
         raise ConfigurationError("help_flags must contain at least one flag")
