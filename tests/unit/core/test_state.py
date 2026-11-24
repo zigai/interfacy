@@ -229,6 +229,24 @@ def test_late_ancestor_list_keeps_cli_priority_and_converts_once(
     assert parser.invoke(args=["show"]) == [9]
 
 
+def test_variadic_parent_option_before_subcommand_preserves_subcommand(
+    parser: Interfacy,
+) -> None:
+    defaults = [1]
+
+    class Tool:
+        def __init__(self, values: list[int] = defaults) -> None:
+            self.values = list(values)
+
+        def show(self, other: str = "n") -> tuple[list[int], str]:
+            return self.values, other
+
+    parser.add_command(Tool)
+    assert parser.invoke(args=["--values", "1", "show"]) == ([1], "n")
+    assert parser.invoke(args=["--values", "1", "2", "show"]) == ([1, 2], "n")
+    assert parser.invoke(args=["--values=1", "show"]) == ([1], "n")
+
+
 @pytest.mark.parametrize("depth", [0, True, "2"])
 def test_constructor_rejects_invalid_model_expansion_max_depth(depth: object) -> None:
     with pytest.raises(ConfigurationError, match="model_expansion_max_depth"):

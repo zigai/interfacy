@@ -432,6 +432,21 @@ class AncestorOptions:
         owner_index, argument = owner
         end = self._option_group_end(args, index, argument, command_chain)
         if owner_index >= len(command_chain) - 1:
+            subcommands = command_chain[owner_index].subcommands
+            if (
+                argument.value_shape.name == "LIST"
+                and end < len(args)
+                and subcommands
+                and self._match_command_name(subcommands, args[end]) is not None
+            ):
+                raw_values = self._option_group_raw_values(args, index, end, argument)
+                command_path = self._command_path_for_option_owner(
+                    schema,
+                    command_chain,
+                    owner_index,
+                )
+                self._pending_values.append((command_path, argument, tuple(raw_values)))
+                removed_indexes.update(range(index, end))
             return end
 
         insertion_index = self._ancestor_option_insertion_index(
