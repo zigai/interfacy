@@ -92,6 +92,11 @@ class CoreSettings:
     parse_recovery_max_attempts: int = field(default=MAX_PARSE_RECOVERY_ATTEMPTS, metadata=REQUIRED)
 
     def __post_init__(self) -> None:
+        if self.help_layout is not None and not isinstance(self.help_layout, HelpLayout):
+            raise ConfigurationError("help_layout must be a HelpLayout instance")
+        if self.help_colors is not None and not isinstance(self.help_colors, InterfacyColors):
+            raise ConfigurationError("help_colors must be an InterfacyColors instance")
+
         for name in (
             "print_result",
             "tab_completion",

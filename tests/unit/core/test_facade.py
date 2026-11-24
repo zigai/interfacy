@@ -20,6 +20,19 @@ def test_interfacy_defaults_to_argparse_backend() -> None:
     assert parser.backend == "argparse"
 
 
+@pytest.mark.parametrize(
+    ("name", "kind"), [("help_layout", "HelpLayout"), ("help_colors", "InterfacyColors")]
+)
+def test_invalid_help_settings_are_rejected(name: str, kind: str) -> None:
+    settings: dict[str, Any] = {name: "invalid"}
+    with pytest.raises(ConfigurationError, match=rf"{name}.*{kind}"):
+        Interfacy(**settings)
+
+    parser = Interfacy()
+    with pytest.raises(ConfigurationError, match=rf"{name}.*{kind}"):
+        parser.apply_setup(**settings)
+
+
 @pytest.mark.parametrize("column", [24, 28])
 def test_reset_help_position_restores_the_configured_layout(column: int) -> None:
     parser = Interfacy(help_layout=ArgparseLayout(help_position=column))
