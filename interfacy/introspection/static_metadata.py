@@ -54,7 +54,9 @@ def read_static_metadata(target: ImportTarget, *, group_factory: bool) -> Static
     if "." in target.symbol_ref:
         return StaticMetadata()
 
-    binding = _module_binding(tree, target.symbol_ref)
+    binding, ambiguous = _module_binding(tree, target.symbol_ref)
+    if ambiguous:
+        return StaticMetadata(is_group=group_factory)
     if binding is None:
         raise ConfigurationError(f"'{target.symbol_ref}' is not defined in '{path}'")
 
@@ -74,13 +76,49 @@ def read_static_metadata(target: ImportTarget, *, group_factory: bool) -> Static
     return StaticMetadata(name=binding.name, description=_docstring_description(binding))
 
 
-def _module_binding(tree: ast.Module, name: str) -> ast.stmt | None:
-    found: ast.stmt | None = None
+def _module_binding(tree: ast.Module, name: str) -> tuple[ast.stmt | None, bool]:
+    unconditional: ast.stmt | None = None
+    conditional: list[ast.stmt] = []
     for node in tree.body:
         if _binds(node, name):
-            found = node
+            unconditional = node
+            conditional.clear()
+        else:
+            for body in _compound_bodies(node):
+                conditional.extend(_nested_bindings(body, name))
 
-    return found
+    if conditional:
+        if unconditional is None and len(conditional) == 1:
+            return conditional[0], False
+        return None, True
+
+    return unconditional, False
+
+
+def _compound_bodies(node: ast.stmt) -> Iterator[list[ast.stmt]]:
+    if isinstance(node, (ast.If, ast.For, ast.AsyncFor, ast.While)):
+        yield node.body
+        yield node.orelse
+    elif isinstance(node, (ast.With, ast.AsyncWith)):
+        yield node.body
+    elif isinstance(node, (ast.Try, ast.TryStar)):
+        yield node.body
+        for handler in node.handlers:
+            yield handler.body
+        yield node.orelse
+        yield node.finalbody
+    elif isinstance(node, ast.Match):
+        for case in node.cases:
+            yield case.body
+
+
+def _nested_bindings(stmts: list[ast.stmt], name: str) -> Iterator[ast.stmt]:
+    for node in stmts:
+        if _binds(node, name):
+            yield node
+        else:
+            for body in _compound_bodies(node):
+                yield from _nested_bindings(body, name)
 
 
 def _binds(node: ast.stmt, name: str) -> bool:

@@ -260,3 +260,29 @@ def test_group_factory_ignores_returns_inside_nested_functions(tmp_path: Path) -
 
     assert metadata.name is UNSET
     assert metadata.description is UNSET
+
+
+def test_single_conditional_top_level_definition_is_read(tmp_path: Path) -> None:
+    source = '''
+    if True:
+        def run(value: int = 1) -> int:
+            """Conditional command."""
+            return value
+    '''
+    metadata = read_static_metadata(_target(tmp_path, source, "run"), group_factory=False)
+
+    assert metadata == StaticMetadata(name="run", description="Conditional command.")
+
+
+def test_multiple_conditional_definitions_return_unknown_metadata(tmp_path: Path) -> None:
+    source = '''
+    if True:
+        def run() -> None:
+            """First."""
+    else:
+        def run() -> None:
+            """Second."""
+    '''
+    metadata = read_static_metadata(_target(tmp_path, source, "run"), group_factory=False)
+
+    assert metadata == StaticMetadata()
