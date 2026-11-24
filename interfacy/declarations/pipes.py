@@ -9,7 +9,7 @@ from objinspect.typing import get_literal_choices
 from interfacy.exceptions import ConfigurationError
 
 PipePriority = Literal["cli", "pipe"]
-DELIMITER_UNSET = ...
+DELIMITER_UNSET: Any = ...
 
 
 @dataclass(frozen=True)
@@ -31,9 +31,13 @@ class PipeTargets:
     """
 
     targets: tuple[str, ...]
-    delimiter: str | None = None
+    delimiter: str | None = DELIMITER_UNSET
     priority: PipePriority = "cli"
     allow_partial: bool = False
+
+    def __post_init__(self) -> None:
+        if self.delimiter is DELIMITER_UNSET:
+            object.__setattr__(self, "delimiter", "\n" if len(self.targets) > 1 else None)
 
     def targeted_parameters(self) -> set[str]:
         """Return the set of configured target parameter names."""

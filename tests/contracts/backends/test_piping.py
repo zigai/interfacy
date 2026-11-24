@@ -6,6 +6,7 @@ from typing import Literal
 import pytest
 
 from interfacy import CommandGroup, Interfacy
+from interfacy.declarations.pipes import PipeTargets
 from interfacy.exceptions import ConfigurationError, PipeInputError
 from interfacy.naming import DefaultFlagStrategy, NameMapping
 
@@ -267,9 +268,10 @@ class TestPipeExecution:
         assert parser.invoke(args=[]) == ("one", None)
 
     @pytest.mark.parametrize("parser", ["argparse_req_pos", "click_req_pos"], indirect=True)
-    def test_excess_chunk_merged(self, parser: Interfacy, pipe_stdin):
+    @pytest.mark.parametrize("targets", [("a", "b"), PipeTargets(targets=("a", "b"))])
+    def test_excess_chunk_merged(self, parser: Interfacy, pipe_stdin, targets):
         """Verify excess chunks are merged into the last target."""
-        parser.add_command(fn_multi_arg, pipe_targets=("a", "b"))
+        parser.add_command(fn_multi_arg, pipe_targets=targets)
 
         # 3 lines for 2 targets -> last target gets remainder
         pipe_stdin("one\ntwo\nthree")
