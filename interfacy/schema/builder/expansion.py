@@ -12,7 +12,6 @@ from interfacy.exceptions import ReservedFlagError
 from interfacy.introspection.annotations import normalize_basic_annotation
 from interfacy.models import (
     ModelField,
-    is_plain_class_model,
     model_fields_for_expansion,
     should_expand_model,
     unwrap_optional,
@@ -36,7 +35,7 @@ def should_expand_model_parameter(
     """
     Return whether a parameter type is flattened into one CLI argument per model field.
 
-    Plain classes with a registered type parser are parsed as single values instead.
+    Models with a registered type parser are parsed as single values instead.
 
     Args:
         param_type (Any): Parameter annotation.
@@ -49,7 +48,7 @@ def should_expand_model_parameter(
     except TypeError:
         has_parser = False
 
-    if has_parser and is_plain_class_model(param_type):
+    if has_parser:
         return False
 
     return should_expand_model(param_type, expand_model_params=expand_model_params)

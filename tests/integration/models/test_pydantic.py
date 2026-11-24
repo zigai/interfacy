@@ -22,6 +22,16 @@ class User(BaseModel):
 
 
 @pytest.mark.parametrize("backend", ["argparse", "click"])
+def test_registered_parser_takes_precedence_over_model_expansion(backend: str) -> None:
+    def command(address: Address) -> str:
+        return address.city
+
+    app = Interfacy(backend=backend)
+    app.add_type_parser(Address, lambda value: Address(city=value.upper()))
+    assert app.invoke(command, args=["oslo"]) == "OSLO"
+
+
+@pytest.mark.parametrize("backend", ["argparse", "click"])
 def test_list_of_models_accepts_aliased_fields(backend: str) -> None:
     class Item(BaseModel):
         count: int = Field(alias="quantity")
