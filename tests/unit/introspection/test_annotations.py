@@ -76,6 +76,11 @@ def test_basic_annotation_normalization_resolves_type_aliases() -> None:
 
     assert normalize_basic_annotation(alias_type("Count", int)) is int
 
+    first = typing.TypeVar("first")
+    second = typing.TypeVar("second")
+    pair = alias_type("Pair", tuple[second, first], type_params=(first, second))
+    assert normalize_basic_annotation(pair[int, str]) == tuple[str, int]
+
 
 def test_resolve_objinspect_annotations_uses_class_scope_for_methods() -> None:
     class Container:

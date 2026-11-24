@@ -282,10 +282,28 @@ def resolve_type_alias(annotation: Any) -> Any:
     if type_alias_type is None:
         return annotation
 
-    while isinstance(annotation, type_alias_type):
-        value = _resolve_type_alias_value(annotation)
+    seen: set[int] = set()
+    while True:
+        alias = typing.get_origin(annotation) or annotation
+        if not isinstance(alias, type_alias_type) or id(alias) in seen:
+            break
+
+        seen.add(id(alias))
+        value = _resolve_type_alias_value(alias)
         if value is _MISSING:
             break
+
+        args = typing.get_args(annotation)
+        if args:
+            parameters = alias.__type_params__
+            if len(args) != len(parameters):
+                break
+
+            bindings = dict(zip(parameters, args, strict=True))
+            if isinstance(value, typing.TypeVar):
+                value = bindings[value]
+            elif value_parameters := getattr(value, "__parameters__", ()):
+                value = value[tuple(bindings[param] for param in value_parameters)]
 
         annotation = value
 
