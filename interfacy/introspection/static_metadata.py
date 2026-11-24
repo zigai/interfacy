@@ -52,13 +52,15 @@ def read_static_metadata(target: ImportTarget, *, group_factory: bool) -> Static
         raise ConfigurationError(f"Cannot read the source of command target '{target}': {e}") from e
 
     if "." in target.symbol_ref:
-        return StaticMetadata()
-
-    binding, ambiguous = _module_binding(tree, target.symbol_ref)
-    if ambiguous:
-        return StaticMetadata(is_group=group_factory)
-    if binding is None:
-        raise ConfigurationError(f"'{target.symbol_ref}' is not defined in '{path}'")
+        binding, ambiguous = _dotted_binding(tree, target.symbol_ref)
+        if ambiguous or binding is None:
+            return StaticMetadata(is_group=group_factory)
+    else:
+        binding, ambiguous = _block_binding(tree.body, target.symbol_ref)
+        if ambiguous:
+            return StaticMetadata(is_group=group_factory)
+        if binding is None:
+            raise ConfigurationError(f"'{target.symbol_ref}' is not defined in '{path}'")
 
     if isinstance(binding, (ast.Assign, ast.AnnAssign)):
         if _is_group_call(binding.value):
@@ -76,10 +78,22 @@ def read_static_metadata(target: ImportTarget, *, group_factory: bool) -> Static
     return StaticMetadata(name=binding.name, description=_docstring_description(binding))
 
 
-def _module_binding(tree: ast.Module, name: str) -> tuple[ast.stmt | None, bool]:
+def _dotted_binding(tree: ast.Module, symbol_ref: str) -> tuple[ast.stmt | None, bool]:
+    parts = symbol_ref.split(".")
+    body = tree.body
+    for part in parts[:-1]:
+        binding, ambiguous = _block_binding(body, part)
+        if ambiguous or not isinstance(binding, ast.ClassDef):
+            return None, ambiguous
+        body = binding.body
+
+    return _block_binding(body, parts[-1])
+
+
+def _block_binding(stmts: list[ast.stmt], name: str) -> tuple[ast.stmt | None, bool]:
     unconditional: ast.stmt | None = None
     conditional: list[ast.stmt] = []
-    for node in tree.body:
+    for node in stmts:
         if _binds(node, name):
             unconditional = node
             conditional.clear()

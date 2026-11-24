@@ -286,3 +286,36 @@ def test_multiple_conditional_definitions_return_unknown_metadata(tmp_path: Path
     metadata = read_static_metadata(_target(tmp_path, source, "run"), group_factory=False)
 
     assert metadata == StaticMetadata()
+
+
+def test_dotted_class_method_metadata_is_read(tmp_path: Path) -> None:
+    source = '''
+    class Api:
+        def run(self) -> str:
+            """Run the API."""
+            return "ok"
+    '''
+    metadata = read_static_metadata(_target(tmp_path, source, "Api.run"), group_factory=False)
+
+    assert metadata == StaticMetadata(name="run", description="Run the API.")
+
+
+def test_dotted_inherited_or_instance_target_returns_unknown_metadata(tmp_path: Path) -> None:
+    source = """
+    class Base:
+        def run(self) -> str:
+            return "ok"
+
+    class Api(Base):
+        pass
+
+    api = Api()
+    """
+    assert (
+        read_static_metadata(_target(tmp_path, source, "Api.run"), group_factory=False)
+        == StaticMetadata()
+    )
+    assert (
+        read_static_metadata(_target(tmp_path, source, "api.run"), group_factory=False)
+        == StaticMetadata()
+    )
