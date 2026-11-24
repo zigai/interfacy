@@ -135,7 +135,7 @@ def instance_attribute_values(instance: Any) -> dict[str, Any]:
             field.name: deepcopy(getattr(instance, field.name))
             for field in PYDANTIC_ADAPTER.fields(model_type)
         }
-    elif not hasattr(instance, "__dict__") and is_plain_class_model(model_type):
+    elif is_plain_class_model(model_type):
         attributes = plain_instance_values(model_type, instance)
     else:
         attributes = vars(instance)

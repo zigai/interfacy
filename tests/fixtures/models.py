@@ -77,6 +77,7 @@ class PlainUser:
     def __init__(self, name: str, age: int) -> None:
         self.name = name
         self.age = age
+        self.label = name.casefold()
 
 
 def greet_plain(user: PlainUser) -> str:
