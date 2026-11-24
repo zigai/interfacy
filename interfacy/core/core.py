@@ -216,12 +216,13 @@ class InterfacyCore:
         return list(rules)
 
     def add_plugin(self, plugin: InterfacyPlugin) -> InterfacyPlugin:
+        staged_type_parser = deepcopy(self.type_parser)
         registered = self.plugin_manager.add(
             plugin,
             ConfigureContext(
                 backend=self.backend,
                 metadata=self.metadata,
-                register_type_parser=self.add_type_parser,
+                register_type_parser=staged_type_parser.add,
             ),
             BackendPluginContext(
                 backend=self.backend,
@@ -229,6 +230,8 @@ class InterfacyCore:
                 native_parser=self.compiler.native_parser,
             ),
         )
+        self.type_parser.parsers.clear()
+        self.type_parser.parsers.update(staged_type_parser.parsers)
         self.compiler.invalidate()
         return registered
 

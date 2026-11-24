@@ -409,6 +409,26 @@ def test_recovery_preserves_mutable_collection_values(parser) -> None:
     assert parser.invoke(args=[]) == ([1, 2, 3], {"a": 1, "b": 2})
 
 
+def test_failed_add_plugin_does_not_leak_type_parser() -> None:
+    class Custom:
+        pass
+
+    class FailingPlugin(InterfacyPlugin):
+        name = "failing_configure"
+
+        def configure(self, context) -> None:
+            context.register_type_parser(Custom, lambda _raw: Custom())
+            raise RuntimeError("configuration failed")
+
+    parser = Interfacy(backend="argparse", print_result=False)
+    assert Custom not in parser.type_parser.parsers
+
+    with pytest.raises(RuntimeError, match="configuration failed"):
+        parser.add_plugin(FailingPlugin())
+
+    assert Custom not in parser.type_parser.parsers
+
+
 class AliasPlugin(InterfacyPlugin):
     name = "alias"
 
