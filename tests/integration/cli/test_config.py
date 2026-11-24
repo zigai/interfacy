@@ -334,6 +334,15 @@ def test_load_config_ignores_top_level_fields(tmp_path: Path) -> None:
     assert isinstance(overrides["help_layout"], Modern)
 
 
+@pytest.mark.parametrize("style", ["invalid", ""])
+def test_config_rejects_invalid_flag_style(tmp_path: Path, style: str) -> None:
+    path = tmp_path / "config.toml"
+    path.write_text(f'[flags]\nstyle = "{style}"\n', encoding="utf-8")
+
+    with pytest.raises(ConfigurationError, match=r"flags\.style"):
+        apply_config_defaults(load_config(path), {})
+
+
 def test_load_config_rejects_legacy_layout_value_alias(tmp_path: Path) -> None:
     config_path = tmp_path / "config.toml"
     config_path.write_text('[appearance]\nlayout = "alignedtype"\n', encoding="utf-8")

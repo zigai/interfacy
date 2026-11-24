@@ -4,6 +4,7 @@ from typing import Any, Literal, Protocol, runtime_checkable
 
 from stdl.st import kebab_case, snake_case
 
+from interfacy.exceptions import ConfigurationError
 from interfacy.introspection.annotations import is_bool_annotation, is_list_or_list_alias
 from interfacy.naming.abbreviations import AbbreviationGenerator
 from interfacy.naming.name_mapping import NameMapping
@@ -157,6 +158,11 @@ class DefaultFlagStrategy(FlagStrategy):
         translation_mode: TranslationMode = "kebab",
         nested_separator: str = ".",
     ) -> None:
+        if style not in ("keyword_only", "required_positional"):
+            raise ConfigurationError(
+                f"Invalid flags.style {style!r}. Use 'keyword_only' or 'required_positional'."
+            )
+
         self.style = style
         self.translation_mode = translation_mode
         self.nested_separator = nested_separator

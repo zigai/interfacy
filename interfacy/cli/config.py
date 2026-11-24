@@ -362,10 +362,11 @@ def _resolve_flag_strategy(value: Any, config: dict[str, Any]) -> FlagStrategy:
         raise ConfigurationError("flag_strategy symbol must resolve to a flag strategy")
 
     if is_default_name:
+        style = config.get("flag_style")
         translation_mode = config.get("translation_mode")
         try:
             return DefaultFlagStrategy(
-                style=config.get("flag_style") or "required_positional",
+                style="required_positional" if style is None else style,
                 translation_mode="kebab" if translation_mode is None else translation_mode,
             )
         except (TypeError, ValueError) as e:
