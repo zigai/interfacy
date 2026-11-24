@@ -154,6 +154,7 @@ class SchemaHelpRenderer:
         """
         if command is None and len(schema.commands) == 1:
             command = next(iter(schema.commands.values()))
+            prog = self._root_command_prog(command, prog)
 
         if command is None:
             with self._render_scope():
@@ -218,7 +219,7 @@ class SchemaHelpRenderer:
                     cmd = next(iter(schema.commands.values()))
                     return self.render_command_help(
                         cmd,
-                        prog,
+                        self._root_command_prog(cmd, prog),
                         parser_description=schema.description,
                         parser_epilog=schema.epilog,
                         parser_executable_flags=schema.executable_flags,
@@ -321,6 +322,13 @@ class SchemaHelpRenderer:
             )
 
             return self._render_content(context, sections)
+
+    @staticmethod
+    def _root_command_prog(command: Command, prog: str) -> str:
+        if command.command_type == "group" and not command.is_leaf:
+            return f"{prog} {command.cli_name}"
+
+        return prog
 
     @contextmanager
     def _render_scope(self) -> Generator[None, None, None]:

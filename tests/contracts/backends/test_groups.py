@@ -8,6 +8,26 @@ from tests.fixtures.classes import Container, DerivedOperation, Math, TextTools
 from tests.fixtures.commands import attach, detach, greet, pow
 
 
+@pytest.mark.parametrize("backend", ["argparse", "click"])
+def test_root_help_lists_the_group_required_before_its_subcommands(
+    backend: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    group = CommandGroup("tools")
+    group.add_command(lambda: "ok", name="show")
+    parser = Interfacy(backend=backend)
+    parser.add_group(group)
+
+    with pytest.raises(SystemExit) as exit_info:
+        parser.run(args=["--help"])
+
+    assert exit_info.value.code == 0
+    usage = capsys.readouterr().out.splitlines()[0]
+
+    assert " tools " in usage
+    assert "{show}" in usage
+    assert parser.invoke(args=["tools", "show"]) == "ok"
+
+
 class TestBasicGroupConstruction:
     @pytest.mark.parametrize("parser", ["argparse_req_pos", "click_req_pos"], indirect=True)
     def test_add_command_with_callable_instance_behaves_like_instance_group(
