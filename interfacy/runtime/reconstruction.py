@@ -107,7 +107,7 @@ def _reconstruct_group(args: dict[str, Any], root_name: str, group: list[Argumen
     if root_name in args and not any(arg.name in args for arg in group):
         return
 
-    model_default = group[0].model_default
+    model_default = args.get(root_name, group[0].model_default)
     has_model_default = model_default is not MODEL_DEFAULT_UNSET
     values, provided, provided_paths = _collect_model_values(args, group)
     try:

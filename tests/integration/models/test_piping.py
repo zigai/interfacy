@@ -4,6 +4,8 @@ import json
 from collections.abc import Callable
 from dataclasses import dataclass
 
+import pytest
+
 from interfacy import Interfacy
 
 
@@ -26,3 +28,30 @@ def test_piping_into_expanded_dataclass(pipe_stdin: Callable[[str], None]) -> No
     pipe_stdin(payload)
 
     assert cli.invoke(args=[]) == PipedUser(name="Alice", age=30)
+
+
+@pytest.mark.parametrize("backend", ["argparse", "click"])
+@pytest.mark.parametrize(
+    ("priority", "args", "payload", "expected"),
+    [
+        (
+            "pipe",
+            ["--user.name", "cli", "--user.age", "18"],
+            '{"name": "pipe", "age": 30}',
+            PipedUser("pipe", 30),
+        ),
+        ("cli", ["--user.name", "cli"], '{"name": "pipe", "age": 30}', PipedUser("cli", 30)),
+        ("cli", ["--user.name", "cli", "--user.age", "18"], "invalid", PipedUser("cli", 18)),
+    ],
+)
+def test_expanded_model_pipe_priority(
+    backend: str, priority: str, args: list[str], payload: str, expected: PipedUser, pipe_stdin
+) -> None:
+    def command(user: PipedUser) -> PipedUser:
+        return user
+
+    app = Interfacy(backend=backend)
+    app.add_command(command, pipe_targets={"bindings": "user", "priority": priority})
+    pipe_stdin(payload)
+
+    assert app.invoke(args=args) == expected

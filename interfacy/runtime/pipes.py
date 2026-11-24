@@ -221,6 +221,7 @@ def validate_required_pipe_targets(
     arguments: dict[str, Any],
     parameters: dict[str, Parameter],
     cli_supplied_parameters: set[str] | None = None,
+    expanded_fields: dict[str, set[str]] | None = None,
 ) -> dict[str, Any]:
     """Validate that required pipe targets were supplied by CLI or stdin."""
     updated = dict(arguments)
@@ -230,6 +231,8 @@ def validate_required_pipe_targets(
             raise ConfigurationError(f"Pipe target references unknown parameter '{param_name}'")
 
         if not parameter.is_required:
+            continue
+        if expanded_fields and expanded_fields.get(param_name, set()).intersection(updated):
             continue
 
         if is_cli_supplied(
@@ -256,6 +259,7 @@ def apply_pipe_values(
     parameters: dict[str, Parameter],
     type_parser: StrToTypeParser,
     cli_supplied_parameters: set[str] | None = None,
+    expanded_fields: dict[str, set[str]] | None = None,
 ) -> dict[str, Any]:
     """Return a new argument mapping with piped stdin applied."""
     updated = dict(arguments)
@@ -277,7 +281,12 @@ def apply_pipe_values(
         if raw_chunk is None or raw_chunk == "":  # No piped data for this binding
             continue
 
-        if config.priority == "cli" and cli_supplied:
+        fields = expanded_fields.get(param_name, set()) if expanded_fields else set()
+        supplied_names = (
+            updated.keys() if cli_supplied_parameters is None else cli_supplied_parameters
+        )
+        complete_model = bool(fields) and fields <= supplied_names
+        if config.priority == "cli" and (cli_supplied or complete_model):
             continue
 
         try:
@@ -289,10 +298,14 @@ def apply_pipe_values(
             ) from e
 
         updated[param_name] = parsed
+        if config.priority == "pipe":
+            for field_name in fields:
+                updated.pop(field_name, None)
 
     return validate_required_pipe_targets(
         config=config,
         arguments=updated,
         parameters=parameters,
         cli_supplied_parameters=cli_supplied_parameters,
+        expanded_fields=expanded_fields,
     )

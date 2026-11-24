@@ -11,6 +11,7 @@ from interfacy.runtime.context import ExecutionContext
 from interfacy.runtime.pipes import apply_pipe_values, validate_required_pipe_targets
 from interfacy.runtime.reconstruction import (
     ExpandedModelValidationError,
+    group_expanded_arguments,
     reconstruct_expanded_models,
 )
 from interfacy.schema.nodes import COMMAND_KEY, SUBCOMMANDS_KEY, Argument, Command, find_command
@@ -292,12 +293,14 @@ class SchemaRunner:
         payload = self.context.read_piped_input()
         parameters = self.context.parameters_for(command, subcommand)
         cli_supplied_parameters = self._supplied_parameters(command, subcommand)
+        expanded_fields = self._pipe_expanded_fields(command, subcommand)
         if payload is None:
             return validate_required_pipe_targets(
                 config=config,
                 arguments=args,
                 parameters=parameters,
                 cli_supplied_parameters=cli_supplied_parameters,
+                expanded_fields=expanded_fields,
             )
 
         return apply_pipe_values(
@@ -307,7 +310,24 @@ class SchemaRunner:
             parameters=parameters,
             type_parser=self.context.type_parser,
             cli_supplied_parameters=cli_supplied_parameters,
+            expanded_fields=expanded_fields,
         )
+
+    def _pipe_expanded_fields(
+        self, command: Command, subcommand: str | None
+    ) -> dict[str, set[str]]:
+        if subcommand == "__init__":
+            arguments = self._initializer_for(command)
+        elif subcommand is not None:
+            child = self._schema_subcommand_for(command, subcommand)
+            arguments = child.arguments if child is not None else []
+        else:
+            arguments = [*self._initializer_for(command), *self._arguments_for(command)]
+
+        return {
+            name: {arg.name for arg in group}
+            for name, group in group_expanded_arguments(arguments).items()
+        }
 
     def _supplied_parameters(self, command: Command, subcommand: str | None) -> set[str] | None:
         """Return the names given on the command line for a command or one of its methods."""
