@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import pytest
 from objinspect import Function
@@ -76,6 +76,16 @@ def test_argparse_reconstructs_expanded_dataclass() -> None:
     )
     result = parser.invoke(greet, args=["--user.name", "Alice", "--user.age", "30"])
     assert result == "Hello Alice, age 30"
+
+
+def test_expands_annotated_optional_dataclass() -> None:
+    def command(user: Annotated[User | None, "metadata"] = None) -> User | None:
+        return user
+
+    app = Interfacy()
+    assert app.invoke(command, args=["--user.name", "Jamie", "--user.age", "30"]) == User(
+        "Jamie", 30
+    )
 
 
 def test_argparse_reconstructs_nested_dataclass() -> None:

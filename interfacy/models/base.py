@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from types import NoneType
-from typing import Any, Protocol, get_type_hints
+from typing import Annotated, Any, Protocol, get_args, get_origin, get_type_hints
 
 from objinspect.typing import is_union_type, type_args
 
@@ -86,7 +86,7 @@ def unwrap_optional(annotation: Any) -> tuple[Any, bool]:
     Args:
         annotation (Any): Raw annotation object or type alias.
     """
-    annotation = resolve_type_alias(annotation)
+    annotation = _model_annotation(annotation)
     if not is_union_type(annotation):
         return annotation, False
 
@@ -96,7 +96,15 @@ def unwrap_optional(annotation: Any) -> tuple[Any, bool]:
 
     inner = next(arg for arg in union_args if arg is not NoneType)
 
-    return inner, True
+    return _model_annotation(inner), True
+
+
+def _model_annotation(annotation: Any) -> Any:
+    annotation = resolve_type_alias(annotation)
+    while get_origin(annotation) is Annotated:
+        annotation = resolve_type_alias(get_args(annotation)[0])
+
+    return annotation
 
 
 def parse_docstring_args(docstring: str | None) -> dict[str, str]:
