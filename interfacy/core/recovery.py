@@ -95,14 +95,14 @@ def recover_parse_failure(
         apply_recovery_action(schema, namespace, descriptor, action)
         selected = namespace.get(COMMAND_KEY)
         if (
-            schema.is_multi_command
-            and isinstance(selected, str)
+            isinstance(selected, str)
             and selected in schema.commands
             and schema.commands[selected].command_type == "deferred"
         ):
             schema = build_with_command(selected)
 
-        if not missing_required(schema, namespace):
+        remaining_missing, missing_subcommand_path = _inspect_recovery_state(schema, namespace)
+        if not remaining_missing and missing_subcommand_path is None:
             return namespace, schema
 
     return session.present_error(failure.presentation)
@@ -152,16 +152,22 @@ def parse_failure(
     message: str,
 ) -> ParseFailure:
     """Describe a recoverable parse failure for the partial ``namespace``."""
-    missing = tuple(missing_required(schema, namespace))
-    kind = ParseFailureKind.MISSING_ARGUMENTS if missing else ParseFailureKind.MISSING_SUBCOMMAND
+    missing_list, missing_subcommand_path = _inspect_recovery_state(schema, namespace)
+    missing = tuple(missing_list)
+    if missing:
+        path = missing[0].command_path
+        kind = ParseFailureKind.MISSING_ARGUMENTS
+    else:
+        path = missing_subcommand_path or ()
+        kind = ParseFailureKind.MISSING_SUBCOMMAND
 
     return ParseFailure(
         kind=kind,
         message=message,
-        command_path=missing[0].command_path if missing else (),
-        command_depth=len(missing[0].command_path) if missing else 0,
+        command_path=path,
+        command_depth=len(path),
         missing_arguments=missing,
-        available_subcommands=tuple(sorted(available_subcommands(schema, ()))),
+        available_subcommands=tuple(sorted(available_subcommands(schema, path))),
     )
 
 
@@ -169,21 +175,78 @@ def missing_required(
     schema: ParserSchema,
     namespace: dict[str, Any],
 ) -> list[ArgumentRef]:
-    """Return references to required top-level command arguments absent from ``namespace``."""
-    missing: list[ArgumentRef] = []
-    single = len(schema.commands) == 1 and not schema.is_multi_command
-    for command in schema.commands.values():
-        path = () if single else (command.canonical_name,)
-        bucket = namespace if single else namespace.get(command.canonical_name, {})
-        if not isinstance(bucket, dict):
-            bucket = {}
-        missing.extend(
-            ArgumentRef(path, argument.name, ArgumentDescriptor.from_argument(path, argument))
-            for argument in (*command.initializer, *command.arguments)
-            if argument.required and argument.name not in bucket
-        )
-
+    """Return references to required arguments absent along the selected command path."""
+    missing, _ = _inspect_recovery_state(schema, namespace)
     return missing
+
+
+def _command_missing_required(
+    command: Command,
+    path: tuple[str, ...],
+    bucket: Mapping[str, Any],
+) -> list[ArgumentRef]:
+    return [
+        ArgumentRef(path, argument.name, ArgumentDescriptor.from_argument(path, argument))
+        for argument in (*command.initializer, *command.arguments)
+        if argument.required and argument.name not in bucket
+    ]
+
+
+def _inspect_command_chain(
+    command: Command,
+    path: tuple[str, ...],
+    bucket: Mapping[str, Any],
+) -> tuple[list[ArgumentRef], tuple[str, ...] | None]:
+    missing = _command_missing_required(command, path, bucket)
+    if missing:
+        return missing, None
+
+    subcommands = command.subcommands
+    if command.is_leaf or not subcommands:
+        return [], None
+
+    selected_name = bucket.get(COMMAND_KEY)
+    if not isinstance(selected_name, str):
+        return [], path
+
+    selected = find_command(subcommands, selected_name)
+    if selected is None:
+        return [], path
+
+    child_path = (*path, selected.canonical_name)
+    child_bucket = bucket.get(selected.canonical_name)
+    if not isinstance(child_bucket, Mapping):
+        child_bucket = {}
+
+    return _inspect_command_chain(selected, child_path, child_bucket)
+
+
+def _inspect_recovery_state(
+    schema: ParserSchema,
+    namespace: Mapping[str, Any],
+) -> tuple[list[ArgumentRef], tuple[str, ...] | None]:
+    if not schema.commands:
+        return [], None
+
+    if len(schema.commands) == 1 and not schema.is_multi_command:
+        root = next(iter(schema.commands.values()))
+        if root.command_type != "group":
+            return _inspect_command_chain(root, (), namespace)
+
+    selected_name = namespace.get(COMMAND_KEY)
+    if not isinstance(selected_name, str):
+        return [], ()
+
+    selected = find_command(schema.commands, selected_name)
+    if selected is None:
+        return [], ()
+
+    child_path = (selected.canonical_name,)
+    child_bucket = namespace.get(selected.canonical_name)
+    if not isinstance(child_bucket, Mapping):
+        child_bucket = {}
+
+    return _inspect_command_chain(selected, child_path, child_bucket)
 
 
 def subcommands_at_path(

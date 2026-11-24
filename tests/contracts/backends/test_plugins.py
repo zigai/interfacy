@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from interfacy import Interfacy
+from interfacy import CommandGroup, Interfacy
 from interfacy.exceptions import ConfigurationError, DuplicatePluginError, UsageError
 from interfacy.help import DiagnosticContent, DiagnosticResult, HelpContent, HelpSection
 from interfacy.naming import DefaultFlagStrategy
@@ -343,6 +343,42 @@ def test_recovery_can_select_a_command_the_arguments_did_not_name(parser) -> Non
     parser.add_command(_two_keyword_only_values, name="pair")
 
     assert parser.invoke(args=[]) == "Ada"
+
+
+class SelectFirstAvailablePlugin(InterfacyPlugin):
+    name = "select_first_available"
+
+    def recover_parse_failure(self, context, failure):
+        if failure.kind is ParseFailureKind.MISSING_SUBCOMMAND and failure.available_subcommands:
+            return ProvideArgumentValues(
+                subcommands={failure.command_path: failure.available_subcommands[0]}
+            )
+
+        return ProvideArgumentValues(values=dict.fromkeys(failure.missing_arguments, "Ada"))
+
+
+@pytest.mark.parametrize("parser", ["argparse_kw_only", "click_kw_only"], indirect=True)
+def test_recovery_completes_nested_group_subcommands_and_group_args(parser) -> None:
+    def group_args(*, env: str) -> str:
+        return env
+
+    group = CommandGroup("app").with_args(group_args).add_command(_keyword_only_name, name="greet")
+    parser.add_plugin(SelectFirstAvailablePlugin())
+    parser.apply_setup(parse_recovery_max_attempts=4)
+    parser.add_command(group)
+
+    assert parser.invoke(args=[]) == "Ada"
+
+
+@pytest.mark.parametrize("parser", ["argparse_kw_only", "click_kw_only"], indirect=True)
+def test_recovery_rejects_incomplete_group_namespace_when_attempts_exhausted(parser) -> None:
+    group = CommandGroup("app").add_command(_keyword_only_name, name="greet")
+    parser.add_plugin(SelectFirstAvailablePlugin())
+    parser.apply_setup(parse_recovery_max_attempts=1)
+    parser.add_command(group)
+
+    with pytest.raises(UsageError):
+        parser.parse_args([])
 
 
 class AliasPlugin(InterfacyPlugin):
