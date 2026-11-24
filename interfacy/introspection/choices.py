@@ -2,12 +2,12 @@ import ast
 import re
 from enum import Enum
 from types import NoneType
-from typing import Annotated, Any, Literal
+from typing import Any, Literal
 
 from objinspect.typing import get_choices as objinspect_get_choices
 from objinspect.typing import get_literal_choices, is_union_type, type_args, type_origin
 
-from interfacy.introspection.annotations import resolve_type_alias
+from interfacy.introspection.annotations import strip_annotated
 
 
 def enum_choice_token(member: Enum) -> str:
@@ -100,10 +100,7 @@ def get_annotation_choices(annotation: Any) -> list[Any] | None:
     if annotation is None:
         return None
 
-    resolved = resolve_type_alias(annotation)
-    while type_origin(resolved) is Annotated:
-        resolved = resolve_type_alias(type_args(resolved)[0])
-
+    resolved = strip_annotated(annotation)
     if is_union_type(resolved):
         return _union_choices(resolved)
 

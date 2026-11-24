@@ -311,6 +311,15 @@ def resolve_type_alias(annotation: Any) -> Any:
     return annotation
 
 
+def strip_annotated(annotation: Any) -> Any:
+    """Resolve an annotation and discard its Annotated metadata."""
+    annotation = resolve_type_alias(annotation)
+    while typing.get_origin(annotation) is typing.Annotated:
+        annotation = resolve_type_alias(typing.get_args(annotation)[0])
+
+    return annotation
+
+
 def normalize_basic_annotation(annotation: Any) -> Any:
     """Resolve aliases and the builtin string annotations supported by argument discovery."""
     annotation = resolve_type_alias(annotation)

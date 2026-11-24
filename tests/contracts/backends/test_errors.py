@@ -1,4 +1,4 @@
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import pytest
 from pydantic import BaseModel, Field
@@ -182,7 +182,8 @@ def test_run_maps_help_to_success(parser: Interfacy) -> None:
     assert error.value.code == ExitCode.SUCCESS
 
 
-def test_invoke_raises_usage_error_on_invalid_enum(parser: Interfacy) -> None:
+@pytest.mark.parametrize("annotated", [False, True])
+def test_invoke_raises_usage_error_on_invalid_enum(parser: Interfacy, annotated: bool) -> None:
     from enum import Enum
 
     class Color(Enum):
@@ -192,7 +193,10 @@ def test_invoke_raises_usage_error_on_invalid_enum(parser: Interfacy) -> None:
     def set_color(c: Color) -> Color:
         return c
 
-    with pytest.raises(UsageError):
+    if annotated:
+        set_color.__annotations__["c"] = Annotated[Color, "metadata"]
+
+    with pytest.raises(UsageError, match="invalid choice"):
         parser.invoke(set_color, args=["yellow"])
 
 
