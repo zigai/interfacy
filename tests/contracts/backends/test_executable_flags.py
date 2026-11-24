@@ -49,6 +49,25 @@ def test_executable_flag_uses_configured_result_printer(
     assert capsys.readouterr().out == ""
 
 
+@pytest.mark.parametrize("backend", ["argparse", "click"])
+def test_embedded_run_only_prints_the_executable_flag_result(
+    backend: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    parser = Interfacy(
+        backend=backend,
+        print_result=True,
+        sys_exit_enabled=False,
+        executable_flags=[_version_flag("version output")],
+    )
+    parser.add_command(lambda: "command output")
+
+    assert parser.run(args=["--version"]) is None
+    assert capsys.readouterr().out == "version output\n"
+
+    assert parser.run(args=[]) == "command output"
+    assert capsys.readouterr().out == "command output\n"
+
+
 @pytest.mark.parametrize("parser", ["argparse_req_pos", "click_req_pos"], indirect=True)
 def test_leaf_command_executable_flag_runs_on_command_level(parser, capsys) -> None:
     about_flag = ExecutableFlag(

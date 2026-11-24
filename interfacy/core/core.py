@@ -497,9 +497,12 @@ class InterfacyCore:
         self,
         *commands: CommandTarget,
         args: Sequence[str] | None = None,
+        display_result: bool = False,
     ) -> Any:
         with self._inline_commands(commands):
-            return self._runtime.invoke(self._parse_step(commands, args), self.execute)
+            return self._runtime.invoke(
+                self._parse_step(commands, args), self.execute, display_result=display_result
+            )
 
     async def invoke_async(
         self,

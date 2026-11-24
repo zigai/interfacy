@@ -132,13 +132,20 @@ class InvocationRuntime:
     def __init__(self, policy: RuntimePolicy) -> None:
         self._policy = policy
 
-    def invoke(self, parse: ParseStep, execute: ExecuteStep) -> Any:
+    def invoke(
+        self, parse: ParseStep, execute: ExecuteStep, *, display_result: bool = False
+    ) -> Any:
         try:
-            return self._invoke(parse, execute)
+            result = self._invoke(parse, execute)
         except InterfacyExit:
             return None
         except InvocationError as e:
             raise e.error.with_traceback(e.error.__traceback__) from None
+
+        if display_result:
+            self._policy.display(result)
+
+        return result
 
     async def invoke_async(self, parse: ParseStep, execute: AsyncExecuteStep) -> Any:
         try:

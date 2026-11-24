@@ -430,11 +430,7 @@ class Interfacy:
     def run(self, *commands: CommandTarget, args: list[str] | None = None) -> Any:
         """Invoke a command and terminate unless embedded compatibility is enabled."""
         if not self._sys_exit_enabled:
-            result = self._core.invoke(*commands, args=args)
-            if self._core.runtime_policy.display_result:
-                self._core.runtime_policy.display(result)
-
-            return result
+            return self._core.invoke(*commands, args=args, display_result=True)
 
         return self._core.run(*commands, args=args)
 
