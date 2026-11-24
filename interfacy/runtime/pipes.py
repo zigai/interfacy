@@ -8,8 +8,11 @@ from strto import StrToTypeParser
 from interfacy.declarations.pipes import PipeTargets
 from interfacy.exceptions import ConfigurationError, PipeInputError
 from interfacy.introspection.annotations import (
+    extract_optional_union_tuple,
+    get_fixed_tuple_info,
     list_element_type,
     optional_list_annotation,
+    resolve_type_alias,
     var_keyword_mapping_parameter,
 )
 
@@ -146,6 +149,20 @@ def parse_value(
     list_annotation = optional_list_annotation(parameter.type)
     if list_annotation is not None:
         return parse_list(list_element_type(list_annotation), raw, delimiter, type_parser)
+
+    annotation = resolve_type_alias(parameter.type)
+    tuple_type = extract_optional_union_tuple(annotation) or annotation
+    tuple_info = get_fixed_tuple_info(tuple_type)
+    if tuple_info is not None and annotation not in type_parser.parsers:
+        parts = _split_list_values(raw, delimiter)
+        if delimiter is not None or (len(parts) > 1 and not raw.lstrip().startswith("[")):
+            parsed = type_parser.parse(parts, tuple_type)
+        else:
+            parsed = type_parser.parse(raw, tuple_type)
+        if len(parsed) != tuple_info[0]:
+            raise ValueError(f"expected {tuple_info[0]} tuple elements")
+
+        return parsed
 
     try:
         # strto accepts runtime typing forms such as unions despite its narrow type annotation.

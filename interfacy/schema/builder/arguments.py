@@ -506,7 +506,9 @@ def argument_cardinality(
 
     if state.value_shape is ValueShape.TUPLE:
         if state.value_plan is not None:
-            return state.value_plan.token_consumption(required=True)
+            return state.value_plan.token_consumption(
+                required=required or kind is ArgumentKind.OPTION
+            )
 
         return state.cardinality
 

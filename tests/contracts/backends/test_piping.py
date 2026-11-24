@@ -7,7 +7,7 @@ import pytest
 
 from interfacy import CommandGroup, Interfacy
 from interfacy.declarations.pipes import PipeTargets
-from interfacy.exceptions import ConfigurationError, PipeInputError
+from interfacy.exceptions import ConfigurationError, PipeInputError, UsageError
 from interfacy.naming import DefaultFlagStrategy, NameMapping
 
 
@@ -293,6 +293,19 @@ class TestPipeExecution:
         pipe_stdin("one\ntwo\nthree")
 
         assert parser.invoke(args=[]) == ("one", "two\nthree")
+
+    @pytest.mark.parametrize("parser", ["argparse_req_pos", "click_req_pos"], indirect=True)
+    def test_piped_fixed_tuple(self, parser: Interfacy, pipe_stdin):
+        def collect(pair: tuple[int, str]) -> tuple[int, str]:
+            return pair
+
+        parser.add_command(collect, pipe_targets="pair")
+        pipe_stdin("5\ntext")
+
+        assert parser.invoke(args=[]) == (5, "text")
+        assert parser.invoke(args=["7", "cli"]) == (7, "cli")
+        with pytest.raises(UsageError):
+            parser.invoke(args=["7"])
 
     @pytest.mark.parametrize("parser", ["argparse_req_pos", "click_req_pos"], indirect=True)
     def test_piped_variadic_arguments(self, parser: Interfacy, pipe_stdin):

@@ -364,10 +364,8 @@ class ArgparseSession(BackendSession[ArgumentParser]):
     def _native_nargs(argument: Argument, relaxed: bool) -> str | int | None:
         cardinality = argument.cardinality
         if relaxed and argument.required:
-            if cardinality.maximum_values is None or cardinality.maximum_values > 1:
-                return "*"
-
-            return "?"
+            maximum = cardinality.maximum_values
+            return "*" if maximum is None or maximum > 1 else "?"
 
         if cardinality.maximum_values is None:
             return "+" if cardinality.minimum_values else "*"
@@ -377,6 +375,9 @@ class ArgparseSession(BackendSession[ArgumentParser]):
                 return "?"
 
             return None
+
+        if argument.kind is ArgumentKind.POSITIONAL and cardinality.minimum_values == 0:
+            return "*"
 
         return cardinality.maximum_values
 
