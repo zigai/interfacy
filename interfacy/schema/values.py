@@ -4,6 +4,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+from interfacy.models import build_model_instance
+
 
 @dataclass(frozen=True)
 class ValueCardinality:
@@ -168,7 +170,7 @@ class ObjectValue:
             kwargs[field.name] = field.value.convert(value, type_parser=type_parser)
             offset += group_size
 
-        return self.model_type(**kwargs)
+        return build_model_instance(self.model_type, kwargs)
 
 
 def as_sequence(raw: Any) -> Sequence[Any]:

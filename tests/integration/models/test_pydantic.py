@@ -22,6 +22,17 @@ class User(BaseModel):
 
 
 @pytest.mark.parametrize("backend", ["argparse", "click"])
+def test_list_of_models_accepts_aliased_fields(backend: str) -> None:
+    class Item(BaseModel):
+        count: int = Field(alias="quantity")
+
+    def command(items: list[Item]) -> list[int]:
+        return [item.count for item in items]
+
+    assert Interfacy(backend=backend).invoke(command, args=["2", "5"]) == [2, 5]
+
+
+@pytest.mark.parametrize("backend", ["argparse", "click"])
 def test_pydantic_model_reconstructs_required_nested_and_repeated_fields(backend: str) -> None:
     def command(user: User) -> User:
         return user
