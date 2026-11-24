@@ -244,7 +244,7 @@ def test_main_reports_config_resolution_failure(
 
 def test_main_missing_target_is_argparse_usage_error(capsys: pytest.CaptureFixture[str]) -> None:
     assert main([]) == ExitCode.USAGE
-    assert "TARGET" in capsys.readouterr().err
+    assert "TARGET is required" in capsys.readouterr().err
 
 
 def test_main_root_help_is_success(capsys: pytest.CaptureFixture[str]) -> None:

@@ -239,6 +239,10 @@ def _run_target(raw_args: list[str]) -> ExitCode:
     parser = build_parser(settings)
     try:
         args = parser.parse_args(raw_args)
+        if args.target is None:
+            _render_usage_error(parser, UsageError("TARGET is required"))
+            return ExitCode.USAGE
+
         module, target = resolve_target_with_module(args.target)
         _validate_entrypoint_target(target)
 
