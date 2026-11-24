@@ -381,6 +381,34 @@ def test_recovery_rejects_incomplete_group_namespace_when_attempts_exhausted(par
         parser.parse_args([])
 
 
+class MutableRecoveryPlugin(InterfacyPlugin):
+    name = "mutable_recovery"
+
+    def recover_parse_failure(self, context, failure):
+        if failure.kind is not ParseFailureKind.MISSING_ARGUMENTS:
+            return None
+        supplied: dict[Any, Any] = {}
+        for ref in failure.missing_arguments:
+            if ref.name == "items":
+                supplied[ref] = [1, 2]
+            elif ref.name == "mapping":
+                supplied[ref] = {"a": 1}
+        return ProvideArgumentValues(values=supplied)
+
+
+@pytest.mark.parametrize("parser", ["argparse_kw_only", "click_kw_only"], indirect=True)
+def test_recovery_preserves_mutable_collection_values(parser) -> None:
+    def mutate(*, items: list[int], mapping: dict[str, int]) -> tuple[list[int], dict[str, int]]:
+        items.append(3)
+        mapping["b"] = 2
+        return items, mapping
+
+    parser.add_plugin(MutableRecoveryPlugin())
+    parser.add_command(mutate)
+
+    assert parser.invoke(args=[]) == ([1, 2, 3], {"a": 1, "b": 2})
+
+
 class AliasPlugin(InterfacyPlugin):
     name = "alias"
 

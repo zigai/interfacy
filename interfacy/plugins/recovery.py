@@ -7,7 +7,6 @@ from types import MappingProxyType
 from typing import Any, TypeAlias
 
 from interfacy.plugins.descriptors import ArgumentDescriptor
-from interfacy.plugins.freeze import freeze
 
 
 class ParseFailureKind(StrEnum):
@@ -54,13 +53,11 @@ class ProvideArgumentValues:
     subcommands: Mapping[tuple[str, ...], str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        frozen_values: dict[ArgumentRef, Any] = {
-            ref: freeze(value) for ref, value in self.values.items()
-        }
+        copied_values: dict[ArgumentRef, Any] = dict(self.values)
         frozen_subcommands: dict[tuple[str, ...], str] = {
             tuple(path): command for path, command in self.subcommands.items()
         }
-        self.values = MappingProxyType(frozen_values)
+        self.values = MappingProxyType(copied_values)
         self.subcommands = MappingProxyType(frozen_subcommands)
 
 
