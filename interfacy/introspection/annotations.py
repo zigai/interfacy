@@ -139,24 +139,15 @@ def is_bool_annotation(t: Any) -> bool:
 
 
 def extract_optional_union_list(t: Any) -> tuple[Any, Any | None] | None:
-    """
-    If the annotation represents `list[T] | None` or `Optional[list[T]]`, return the list annotation together with its element type.
-    Otherwise `None`.
-    """
+    """Return a shared list shape from a union of lists and None, otherwise None."""
     if not is_union_type(t):
         return None
 
     union_args = type_args(t)
-    if len(union_args) != 2 or not any(arg is NoneType for arg in union_args):
+    if NoneType not in union_args:
         return None
 
-    for arg in union_args:
-        if is_list_or_list_alias(arg):
-            element_args = type_args(arg)
-            element_type = element_args[0] if element_args else None
-            return arg, element_type
-
-    return None
+    return _list_union_shape(tuple(arg for arg in union_args if arg is not NoneType))
 
 
 def extract_optional_union_tuple(t: Any) -> Any | None:
@@ -180,9 +171,11 @@ def extract_union_list(t: Any) -> tuple[Any, Any | None] | None:
     if not is_union_type(t):
         return None
 
-    union_args = type_args(t)
-    list_args = [arg for arg in union_args if is_list_or_list_alias(arg)]
-    if len(list_args) != len(union_args) or not list_args:
+    return _list_union_shape(type_args(t))
+
+
+def _list_union_shape(list_args: tuple[Any, ...]) -> tuple[Any, Any | None] | None:
+    if not list_args or not all(is_list_or_list_alias(arg) for arg in list_args):
         return None
 
     element_types = []

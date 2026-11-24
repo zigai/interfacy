@@ -93,6 +93,7 @@ def test_resolve_objinspect_annotations_uses_class_scope_for_methods() -> None:
     assert method.params[0].type is Container.InnerConfig
 
 
-def test_extract_optional_union_list_requires_exactly_list_or_none_union() -> None:
+def test_extract_optional_union_list_requires_only_lists_and_none() -> None:
     assert extract_optional_union_list(list[int] | None) == (list[int], int)
+    assert extract_optional_union_list(list[int] | list[str] | None) == (list[int], int | str)
     assert extract_optional_union_list(list[int] | str | None) is None
