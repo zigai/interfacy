@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from typing import Annotated
+from typing import Annotated, NewType
 
 import pytest
 
@@ -17,6 +17,15 @@ class NeedsCommandKey:
         self.command = command
 
     def run(self) -> None: ...
+
+
+def test_parses_new_type_as_its_underlying_type() -> None:
+    Count = NewType("Count", int)
+
+    def command(count: Count) -> int:
+        return count
+
+    assert Interfacy().invoke(command, args=["7"]) == 7
 
 
 def test_reserved_flag_name_raises() -> None:

@@ -277,15 +277,16 @@ def _generic_type_arguments(tokens: list[str], name: str) -> list[list[str]] | N
 
 
 def resolve_type_alias(annotation: Any) -> Any:
-    """Resolve PEP 695 type aliases to their underlying value when possible."""
+    """Resolve type aliases and NewType annotations to their underlying values."""
     type_alias_type = getattr(typing, "TypeAliasType", None)
-    if type_alias_type is None:
-        return annotation
-
     seen: set[int] = set()
     while True:
+        if isinstance(annotation, typing.NewType):
+            annotation = annotation.__supertype__
+            continue
+
         alias = typing.get_origin(annotation) or annotation
-        if not isinstance(alias, type_alias_type) or id(alias) in seen:
+        if type_alias_type is None or not isinstance(alias, type_alias_type) or id(alias) in seen:
             break
 
         seen.add(id(alias))
