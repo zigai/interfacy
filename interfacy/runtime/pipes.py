@@ -159,6 +159,7 @@ def parse_value(
             parsed = type_parser.parse(parts, tuple_type)
         else:
             parsed = type_parser.parse(raw, tuple_type)
+
         if len(parsed) != tuple_info[0]:
             raise ValueError(f"expected {tuple_info[0]} tuple elements")
 
@@ -301,6 +302,7 @@ def apply_pipe_values(
 
         updated[param_name] = parsed
         piped_parameters.add(param_name)
+
         if config.priority == "pipe":
             for field_name in fields:
                 updated.pop(field_name, None)

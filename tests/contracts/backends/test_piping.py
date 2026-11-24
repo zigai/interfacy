@@ -310,6 +310,7 @@ class TestPipeExecution:
         pipe_stdin("false")
         assert parser.invoke(args=["--enabled"]) is True
         pipe_stdin("")
+
         with pytest.raises(PipeInputError, match="no piped value"):
             parser.invoke(args=[])
 
@@ -323,6 +324,7 @@ class TestPipeExecution:
 
         assert parser.invoke(args=[]) == (5, "text")
         assert parser.invoke(args=["7", "cli"]) == (7, "cli")
+
         with pytest.raises(UsageError):
             parser.invoke(args=["7"])
 
