@@ -7,7 +7,7 @@ import pytest
 import interfacy
 from interfacy import CommandGroup, DuplicatePluginError, Interfacy, Param
 from interfacy.exceptions import ConfigurationError, UsageError
-from interfacy.help import HelpContent, HelpContext
+from interfacy.help import ArgparseLayout, HelpContent, HelpContext
 from interfacy.naming import AbbreviationGenerator
 from interfacy.plugins import ConfigureContext, InterfacyPlugin, SchemaTransformContext
 from interfacy.schema.nodes import ParserSchema
@@ -18,6 +18,19 @@ def test_interfacy_defaults_to_argparse_backend() -> None:
     parser = Interfacy(print_result=False)
 
     assert parser.backend == "argparse"
+
+
+@pytest.mark.parametrize("column", [24, 28])
+def test_reset_help_position_restores_the_configured_layout(column: int) -> None:
+    parser = Interfacy(help_layout=ArgparseLayout(help_position=column))
+    parser.add_command(lambda: None)
+    default_help = render_help(parser)
+
+    parser.apply_setup(help_position=40)
+    assert render_help(parser) != default_help
+
+    parser.apply_setup(help_position=None)
+    assert render_help(parser) == default_help
 
 
 @pytest.mark.parametrize("flag", ["-", "--", "---"])

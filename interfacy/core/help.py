@@ -104,7 +104,8 @@ def configure_help_layout(
     if settings.help_position is not None:
         layout.help_position = settings.help_position
     elif "help_position" in reset_fields:
-        layout.help_position = None
+        defaults = settings.help_layout if settings.help_layout is not None else StandardLayout()
+        layout.help_position = defaults.help_position
 
     layout.help_option_sort_rules = effective_option_sort(settings.help_option_sort, layout)
     layout.help_subcommand_sort_rules = effective_subcommand_sort(
