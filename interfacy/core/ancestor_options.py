@@ -447,6 +447,7 @@ class AncestorOptions:
                 )
                 self._pending_values.append((command_path, argument, tuple(raw_values)))
                 removed_indexes.update(range(index, end))
+
             return end
 
         insertion_index = self._ancestor_option_insertion_index(

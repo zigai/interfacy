@@ -93,6 +93,7 @@ def test_resolve_target_file_path_restores_sys_path(tmp_path: Path) -> None:
 
     with pytest.raises(RuntimeError, match="boom"):
         resolve_target(f"{broken_path}:hello")
+
     assert sys.path == before
 
 

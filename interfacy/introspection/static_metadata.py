@@ -3,6 +3,7 @@ from __future__ import annotations
 import ast
 from collections.abc import Iterator
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TypeGuard
 
 import docstring_parser
@@ -51,16 +52,9 @@ def read_static_metadata(target: ImportTarget, *, group_factory: bool) -> Static
     except (ImportError, OSError, SyntaxError, ValueError) as e:
         raise ConfigurationError(f"Cannot read the source of command target '{target}': {e}") from e
 
-    if "." in target.symbol_ref:
-        binding, ambiguous = _dotted_binding(tree, target.symbol_ref)
-        if ambiguous or binding is None:
-            return StaticMetadata(is_group=group_factory)
-    else:
-        binding, ambiguous = _block_binding(tree.body, target.symbol_ref)
-        if ambiguous:
-            return StaticMetadata(is_group=group_factory)
-        if binding is None:
-            raise ConfigurationError(f"'{target.symbol_ref}' is not defined in '{path}'")
+    binding = _resolve_binding(tree, target.symbol_ref, path)
+    if binding is None:
+        return StaticMetadata(is_group=group_factory)
 
     if isinstance(binding, (ast.Assign, ast.AnnAssign)):
         if _is_group_call(binding.value):
@@ -78,6 +72,21 @@ def read_static_metadata(target: ImportTarget, *, group_factory: bool) -> Static
     return StaticMetadata(name=binding.name, description=_docstring_description(binding))
 
 
+def _resolve_binding(tree: ast.Module, symbol_ref: str, path: Path) -> ast.stmt | None:
+    if "." in symbol_ref:
+        binding, ambiguous = _dotted_binding(tree, symbol_ref)
+        return None if ambiguous else binding
+
+    binding, ambiguous = _block_binding(tree.body, symbol_ref)
+    if ambiguous:
+        return None
+
+    if binding is None:
+        raise ConfigurationError(f"'{symbol_ref}' is not defined in '{path}'")
+
+    return binding
+
+
 def _dotted_binding(tree: ast.Module, symbol_ref: str) -> tuple[ast.stmt | None, bool]:
     parts = symbol_ref.split(".")
     body = tree.body
@@ -85,6 +94,7 @@ def _dotted_binding(tree: ast.Module, symbol_ref: str) -> tuple[ast.stmt | None,
         binding, ambiguous = _block_binding(body, part)
         if ambiguous or not isinstance(binding, ast.ClassDef):
             return None, ambiguous
+
         body = binding.body
 
     return _block_binding(body, parts[-1])
@@ -104,6 +114,7 @@ def _block_binding(stmts: list[ast.stmt], name: str) -> tuple[ast.stmt | None, b
     if conditional:
         if unconditional is None and len(conditional) == 1:
             return conditional[0], False
+
         return None, True
 
     return unconditional, False
@@ -119,6 +130,7 @@ def _compound_bodies(node: ast.stmt) -> Iterator[list[ast.stmt]]:
         yield node.body
         for handler in node.handlers:
             yield handler.body
+
         yield node.orelse
         yield node.finalbody
     elif isinstance(node, ast.Match):

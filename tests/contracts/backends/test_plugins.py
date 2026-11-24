@@ -387,12 +387,14 @@ class MutableRecoveryPlugin(InterfacyPlugin):
     def recover_parse_failure(self, context, failure):
         if failure.kind is not ParseFailureKind.MISSING_ARGUMENTS:
             return None
+
         supplied: dict[Any, Any] = {}
         for ref in failure.missing_arguments:
             if ref.name == "items":
                 supplied[ref] = [1, 2]
             elif ref.name == "mapping":
                 supplied[ref] = {"a": 1}
+
         return ProvideArgumentValues(values=supplied)
 
 
@@ -401,6 +403,7 @@ def test_recovery_preserves_mutable_collection_values(parser) -> None:
     def mutate(*, items: list[int], mapping: dict[str, int]) -> tuple[list[int], dict[str, int]]:
         items.append(3)
         mapping["b"] = 2
+
         return items, mapping
 
     parser.add_plugin(MutableRecoveryPlugin())
@@ -452,6 +455,7 @@ class AddCommandPlugin(InterfacyPlugin):
     def transform_schema(self, context, schema):
         if "extra" in schema.commands:
             return schema
+
         base = schema.commands["greet"]
         schema.commands["extra"] = replace(
             base,
@@ -460,6 +464,7 @@ class AddCommandPlugin(InterfacyPlugin):
             aliases=("x",),
             raw_description="Extra command",
         )
+
         return schema
 
 

@@ -233,6 +233,7 @@ class InterfacyCore:
         self.type_parser.parsers.clear()
         self.type_parser.parsers.update(staged_type_parser.parsers)
         self.compiler.invalidate()
+
         return registered
 
     def add_type_parser(
@@ -703,6 +704,7 @@ class InterfacyCore:
         entry = self.registry.commands.get(canonical)
         if entry is None or entry.deferred is None:
             return
+
         deferred = entry.deferred
 
         try:
