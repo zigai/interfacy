@@ -82,6 +82,15 @@ def test_pydantic_model_validation_prevents_command_side_effects(
 
 
 @pytest.mark.parametrize("backend", ["argparse", "click"])
+def test_list_of_models_reports_field_validation(backend: str) -> None:
+    def command(users: list[User]) -> list[User]:
+        return users
+
+    with pytest.raises(UsageError, match=r"age: .*greater than or equal to 0"):
+        Interfacy(backend=backend).invoke(command, args=["Jamie", "-1"])
+
+
+@pytest.mark.parametrize("backend", ["argparse", "click"])
 def test_pydantic_default_factory_is_fresh_across_invocations(backend: str) -> None:
     def command(user: User) -> User:
         return user
