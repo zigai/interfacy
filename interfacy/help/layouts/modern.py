@@ -27,14 +27,14 @@ class Modern(InterfacyLayout):
 
     def _with_details(self, values: dict[str, str], raw_description: str) -> dict[str, str]:
         detail_parts: list[str] = []
-        if values.get("default"):
-            detail_parts.append("default: " + values["default"])
-
         if values.get("type"):
             detail_parts.append("type: " + values["type"])
 
         if values.get("choices"):
             detail_parts.append("choices: " + values["choices"])
+
+        if values.get("default"):
+            detail_parts.append("default: " + values["default"])
 
         if detail_parts:
             is_option = bool(values.get("flag_short") or values.get("flag_long"))

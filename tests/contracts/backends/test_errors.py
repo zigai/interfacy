@@ -386,7 +386,9 @@ def test_unknown_command_is_concise_and_suggests_without_executing(
     assert failure.value.code == 2
     assert captured.out == ""
     assert captured.err == (
-        "error: unknown command 'insect'\n\nDid you mean 'inspect'?\nRun 'tool --help' for usage.\n"
+        "error: unknown command 'insect'\n\n"
+        "Did you mean 'inspect'?\n\n"
+        "Run 'tool --help' for usage.\n"
     )
 
 

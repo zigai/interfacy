@@ -133,7 +133,7 @@ class DiagnosticLayout:
     )
     indent: str = ""
     message_spacing: str = "\n\n"
-    section_spacing: str = "\n"
+    section_spacing: str = "\n\n"
     error_style: TextStyle = field(default_factory=lambda: TextStyle(color="red", style="bold"))
     hint_style: TextStyle = field(default_factory=lambda: TextStyle(style="dim"))
 

@@ -26,7 +26,10 @@ def build_parser(*, sys_exit_enabled: bool = True) -> ArgumentParser:
     ("args", "usage"),
     [
         (["--help"], "usage: deploy [--help] ENVIRONMENT {status}"),
-        (["staging", "status", "--help"], "usage: deploy ENVIRONMENT status [--help] [--count]"),
+        (
+            ["staging", "status", "--help"],
+            "usage: deploy ENVIRONMENT status [--help] [--count <int>]",
+        ),
     ],
 )
 def test_manual_parser_help_prints_help_and_exits_zero(
@@ -134,7 +137,7 @@ def test_nested_manual_parser_uses_leaf_metavar_for_append_action() -> None:
     deploy.add_argument("--tag", action="append", default=None, help="Attach a tag.")
 
     help_text = deploy.format_help()
-    assert "--tag TAG" in help_text
+    assert "--tag <string...>" in help_text
     assert "DEPLOY__TAG" not in help_text
 
 
@@ -160,7 +163,8 @@ def test_manual_parser_help_includes_deferred_commands_and_aliases() -> None:
     help_text = parser.format_help()
 
     assert "{clone,status}" in help_text
-    assert "clone (cl)" in help_text
+    assert "clone, cl" in help_text
+    assert "clone (cl)" not in help_text
     assert "Clone a repository." in help_text
     assert "Show current status." in help_text
     assert built == ["clone", "status"]
@@ -212,12 +216,18 @@ def test_deferred_parser_rejects_conflicts_without_mutating_registration(
 def test_argument_parser_defaults_to_standard_layout() -> None:
     parser = ArgumentParser(prog="manual")
     parser.add_argument("--level", type=int, default=2, help="Set output level.")
+    parser.add_argument("--hidden", help=argparse.SUPPRESS)
+    parser.add_argument("--required", default=7, required=True, metavar="Mixed_Case")
 
     help_text = parser.format_help()
 
-    assert "usage: manual [--help] [--level]" in help_text
-    assert "usage: manual [--help] [--level LEVEL]" not in help_text
-    assert "--level LEVEL" in help_text
+    usage = help_text.split("\n\n", 1)[0]
+    assert "usage: manual" in usage
+    assert "--required <Mixed_Case>" in usage
+    assert "[--level <int>]" in usage
+    assert "--level <int>" in help_text
+    assert "--hidden" not in help_text
+    assert "[default: 7]" not in help_text
     assert "[default: 2]" in help_text
     assert "Defaults to 2." not in help_text
 
@@ -298,11 +308,12 @@ def test_manual_modern_layout_renders_template_details_without_attached_schema()
     help_text = re.sub(r"\x1b\[[0-9;]*m", "", parser.format_help())
 
     assert "↳ choices: staging, production" in help_text
-    assert "↳ default: us-east-1 | type: str" in help_text
-    assert "↳ default: rolling | choices: rolling, blue-green," in help_text
-    assert "canary" in help_text
+    assert "↳ type: str | default: us-east-1" in help_text
+    assert "↳ choices: rolling, blue-green, canary | default: rolling" in " ".join(
+        help_text.split()
+    )
     assert "--no-color" in help_text
-    assert "↳ default: true" in help_text
+    assert "↳ default: true" not in help_text
 
 
 def test_manual_modern_layout_lists_subcommands_without_attached_schema() -> None:

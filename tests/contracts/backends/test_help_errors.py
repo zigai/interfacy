@@ -3,11 +3,13 @@ import sys
 from typing import Any
 
 import pytest
+from stdl.st import TextStyle
 
 from interfacy import Interfacy, Param
 from interfacy.declarations.groups import CommandGroup
 from interfacy.exceptions import UsageError
 from interfacy.help import DiagnosticResult, InterfacyLayout, StandardLayout
+from interfacy.help.colors import InterfacyColors
 from interfacy.naming import DefaultFlagStrategy
 from interfacy.plugins import InterfacyPlugin
 
@@ -218,11 +220,16 @@ def test_diagnostic_usage_reuses_the_configured_help_layout(backend, capsys, scr
 
     parser = Interfacy(backend=backend, help_layout=StandardLayout(usage_prefix="Usage: "))
     parser.add_command(command, params={"workers": Param(short=False)})
-    with pytest.raises(SystemExit):
+    with pytest.raises(SystemExit) as failure:
         parser.run(args=["--workers", "bad"])
 
-    output = capsys.readouterr().err
-    assert "Usage: tool [--help] [--workers]" in output
+    captured = capsys.readouterr()
+    assert failure.value.code == 2
+    assert captured.out == ""
+    assert (
+        "\n\nUsage: tool [--help] [--workers <int>]\n\nRun 'tool --help' for usage.\n"
+        in captured.err
+    )
 
 
 @pytest.mark.parametrize("backend", ["argparse", "click"])
@@ -261,7 +268,15 @@ def color_env(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.mark.parametrize("backend", ["argparse", "click"])
 @pytest.mark.parametrize("args", [["workspace", "--help"], ["workspace"]])
 @pytest.mark.parametrize(
-    "switch", [None, ("NO_COLOR", "1"), ("NOCOLOR", "1"), ("TERM", "dumb")], ids=str
+    "switch",
+    [
+        None,
+        ("NO_COLOR", "1"),
+        ("NOCOLOR", ""),
+        ("NOCOLOR", "1"),
+        ("TERM", "dumb"),
+    ],
+    ids=str,
 )
 def test_help_color_follows_the_color_switches(
     backend, args, switch, color_env, monkeypatch, script_invocation
@@ -293,3 +308,51 @@ def test_diagnostic_color_follows_stderr_not_stdout(
 
     assert "\x1b[" in terminal.getvalue()
     assert "unknown command" in terminal.getvalue()
+
+
+@pytest.mark.parametrize("backend", ["argparse", "click"])
+@pytest.mark.parametrize("stderr_is_tty", [True, False])
+def test_diagnostic_usage_color_follows_stderr(
+    backend, stderr_is_tty, color_env, monkeypatch, script_invocation
+):
+    stdout = io.StringIO() if stderr_is_tty else Terminal()
+    stderr = Terminal() if stderr_is_tty else io.StringIO()
+    monkeypatch.setattr(sys, "stdout", stdout)
+    monkeypatch.setattr(sys, "stderr", stderr)
+    layout = StandardLayout(style=InterfacyColors(usage_style=TextStyle(color="cyan")))
+
+    def command(*, workers: int = 1) -> None:
+        pytest.fail("Rejected input must not execute")
+
+    app = Interfacy(backend=backend, help_layout=layout)
+    with pytest.raises(SystemExit) as failure:
+        app.run(command, args=["--workers", "invalid"])
+
+    assert failure.value.code == 2
+    assert stdout.getvalue() == ""
+    assert "usage:" in stderr.getvalue()
+    assert ("\033[36musage: \033[0m" in stderr.getvalue()) is stderr_is_tty
+
+    if not stderr_is_tty:
+        assert "\033" not in stderr.getvalue()
+
+
+@pytest.mark.parametrize("backend", ["argparse", "click"])
+def test_diagnostic_strips_terminal_control_sequences_from_plugin_output(
+    backend, color_env, monkeypatch, script_invocation
+):
+    class ColoredDiagnostic(InterfacyPlugin):
+        def render_diagnostic(self, context, content):
+            return DiagnosticResult(
+                "\x1b[31merror\x1b[0m \x1b]8;;https://example.com\x1b\\link\x1b]8;;\x1b\\"
+            )
+
+    stderr = io.StringIO()
+    monkeypatch.setattr(sys, "stderr", stderr)
+    parser = _workspace_app(backend)
+    parser.add_plugin(ColoredDiagnostic())
+
+    with pytest.raises(SystemExit):
+        parser.run(args=["xyz"])
+
+    assert stderr.getvalue() == "error link\n"

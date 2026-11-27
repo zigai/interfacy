@@ -10,6 +10,7 @@ from objinspect.typing import is_union_type, type_args, type_origin
 from stdl.st import TextStyle, colored, with_style
 
 from interfacy.introspection.annotations import resolve_type_alias, simplified_type_name
+from interfacy.introspection.choices import enum_choice_token
 
 _PATH_DEFAULT_REPR_RE = re.compile(
     r"^(?:Path|PosixPath|WindowsPath|PurePath|PurePosixPath|PureWindowsPath)\((.+)\)$"
@@ -255,8 +256,7 @@ def format_default_for_help(value: Any) -> str:
         value (Any): Default value to render.
     """
     if isinstance(value, Enum):
-        # Match the accepted choice spellings: string values, otherwise member names.
-        return value.value if isinstance(value.value, str) else value.name
+        return enum_choice_token(value)
 
     if isinstance(value, PurePath):
         return repr(str(value))

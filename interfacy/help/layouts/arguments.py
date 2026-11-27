@@ -1,13 +1,26 @@
 """Argument row building for help layouts."""
 
+from collections.abc import Callable, Sequence
 from enum import Enum
-from typing import TYPE_CHECKING, Any
+from pathlib import PurePath
+from typing import TYPE_CHECKING, Annotated, Any
 
+from objinspect.typing import type_args, type_origin
 from stdl.st import ansi_len, with_style
 
 from interfacy.help.formatting import format_default_for_help, format_type_for_help
 from interfacy.help.layouts.columns import format_templated_help_line
+from interfacy.introspection.annotations import resolve_type_alias
+from interfacy.introspection.choices import enum_choice_token, get_annotation_choices
 from interfacy.models import unwrap_optional
+from interfacy.schema.nodes import ArgumentKind, ValueShape
+from interfacy.schema.values import (
+    ArgumentValue,
+    FixedTupleValue,
+    ObjectValue,
+    RepeatedValue,
+    ScalarValue,
+)
 
 if TYPE_CHECKING:  # pragma: no cover
     from interfacy.help.layouts.base import HelpLayout
@@ -15,6 +28,8 @@ if TYPE_CHECKING:  # pragma: no cover
     from interfacy.schema import Argument
 
 TERMINAL_PUNCTUATION = (".", "?", "!")
+_MAX_INLINE_CHOICES = 4
+_MAX_INLINE_CHOICES_LEN = 24
 
 
 def argument_help_text(arg: "Argument") -> str:
@@ -39,9 +54,15 @@ def is_option_argument(arg: "Argument") -> bool:
 
 
 def has_help_default(arg: "Argument") -> bool:
-    """Return whether an argument has a default value that help should show."""
+    """Return whether an argument has a meaningful default value that help should show."""
     default = arg.argument_default
-    return default.appears_in_help and default.value is not None
+    if arg.is_help_action or arg.required or not default.appears_in_help or default.value is None:
+        return False
+
+    if isinstance(default.value, bool):
+        return False
+
+    return not (isinstance(default.value, str) and default.value == "")
 
 
 def is_varargs_positional(arg: "Argument") -> bool:
@@ -50,35 +71,14 @@ def is_varargs_positional(arg: "Argument") -> bool:
 
 
 def format_choice(value: Any) -> str:
-    """Return the help text for one choice value, using enum values where they are strings."""
-    if isinstance(value, Enum):
-        raw = value.value
-        if isinstance(raw, str):
-            return raw
-
-        return value.name
-
-    return str(value)
-
-
-def format_argument_choice(arg: "Argument", value: Any) -> str:
-    """Return the help text for one choice of an argument, resolving enum member names."""
-    enum_type, _ = unwrap_optional(arg.type)
-    if isinstance(value, str) and isinstance(enum_type, type) and issubclass(enum_type, Enum):
-        enum_member = enum_type.__members__.get(value)
-        if enum_member is not None:
-            return format_choice(enum_member)
-
-    return format_choice(value)
+    """Return the CLI spelling of a choice."""
+    return enum_choice_token(value) if isinstance(value, Enum) else str(value)
 
 
 def styled_choices(arg: "Argument", style: "HelpStyle") -> str:
     """Return an argument's choices as a comma-separated, styled list."""
     return ", ".join(
-        [
-            with_style(format_argument_choice(arg, choice), style.string)
-            for choice in arg.choices or ()
-        ]
+        [with_style(format_choice(choice), style.string) for choice in arg.choices or ()]
     )
 
 
@@ -102,66 +102,13 @@ def type_for_argument_help(arg: "Argument") -> Any | None:
     return arg.type
 
 
-def format_bool_default(value: Any) -> str:
-    """Return ``true`` or ``false`` for a boolean default."""
-    return "true" if bool(value) else "false"
-
-
-def suppress_false_default_for_positive_boolean_flag(default_text: str, *, long_flag: str) -> str:
-    """
-    Hide a ``false`` default when the flag itself reads as the positive form.
-
-    Args:
-        default_text (str): Rendered default value.
-        long_flag (str): Long flag shown for the boolean option.
-    """
-    if default_text.lower() != "false":
-        return default_text
-    if long_flag.startswith("--") and not long_flag.startswith("--no-"):
-        return ""
-
-    return default_text
-
-
-def boolean_default_value(arg: "Argument") -> Any:
-    """Return the value a boolean flag defaults to for help display."""
-    if arg.boolean_behavior is not None:
-        return arg.boolean_behavior.default
-    if has_help_default(arg):
-        return arg.argument_default.value
-
-    return False
-
-
-def help_default_text(arg: "Argument", *, long_flag: str) -> str:
-    """
-    Return the unstyled text shown in an argument's default column.
-
-    Args:
-        arg (Argument): Argument schema to inspect.
-        long_flag (str): Long flag shown for boolean options.
-    """
-    if is_boolean_argument(arg):
-        if arg.is_help_action:
-            return ""
-
-        return suppress_false_default_for_positive_boolean_flag(
-            format_bool_default(boolean_default_value(arg)),
-            long_flag=long_flag,
-        )
-
-    if not arg.required and has_help_default(arg):
-        return format_default_for_help(arg.argument_default.value)
-
-    return ""
+def _help_default_text(arg: "Argument") -> str:
+    return format_default_for_help(arg.argument_default.value) if has_help_default(arg) else ""
 
 
 def default_column_texts(arguments: list["Argument"]) -> list[str]:
     """Return the default-column text of every argument in one help section."""
-    return [
-        help_default_text(argument, long_flag=primary_boolean_flag(argument))
-        for argument in arguments
-    ]
+    return [_help_default_text(argument) for argument in arguments]
 
 
 def primary_boolean_flag(arg: "Argument") -> str:
@@ -177,9 +124,130 @@ def primary_boolean_flag(arg: "Argument") -> str:
     return longs[0]
 
 
-def argument_metavar(arg: "Argument") -> str:
-    """Return the upper-case metavar shown for an argument."""
-    return (arg.metavar or arg.display_name or arg.name or "value").upper()
+def _inline_choice_metavar(choices: Sequence[Any]) -> str:
+    if not 2 <= len(choices) <= _MAX_INLINE_CHOICES:
+        return "choice"
+
+    tokens = [format_choice(choice) for choice in choices]
+    if len(set(tokens)) != len(tokens) or any(
+        not token or any(char.isspace() or char in "<>|" for char in token) for token in tokens
+    ):
+        return "choice"
+
+    joined = "|".join(tokens)
+
+    return joined if len(joined) <= _MAX_INLINE_CHOICES_LEN else "choice"
+
+
+_SCALAR_METAVARS: dict[type[Any], str] = {
+    bool: "bool",
+    int: "int",
+    float: "float",
+    str: "string",
+}
+
+
+def _semantic_value_metavar(annotation: Any) -> str:
+    inner = resolve_type_alias(unwrap_optional(annotation)[0])
+    origin = type_origin(inner)
+    if origin is Annotated:
+        return _semantic_value_metavar(type_args(inner)[0])
+
+    choices = get_annotation_choices(inner)
+    if choices:
+        return _inline_choice_metavar(choices)
+
+    if isinstance(inner, type) and issubclass(inner, PurePath):
+        return "path"
+
+    args = type_args(inner)
+    if args and origin in (list, set, frozenset, tuple):
+        if origin is not tuple or len(args) == 1 or args[-1] is Ellipsis:
+            return f"{_semantic_value_metavar(args[0])},..."
+
+        return ",".join(_semantic_value_metavar(item) for item in args)
+
+    return _SCALAR_METAVARS.get(inner, "value") if isinstance(inner, type) else "value"
+
+
+def _plan_metavars(plan: ArgumentValue) -> tuple[str, ...]:
+    if isinstance(plan, ScalarValue):
+        return (_semantic_value_metavar(plan.annotation),)
+
+    if isinstance(plan, FixedTupleValue):
+        return tuple(token for item in plan.items for token in _plan_metavars(item))
+
+    if isinstance(plan, ObjectValue):
+        return tuple(token for field in plan.fields for token in _plan_metavars(field.value))
+
+    return ("value",)
+
+
+def _explicit_metavar(arg: "Argument") -> str | None:
+    if arg.metavar and "\b" not in arg.metavar:
+        return arg.metavar
+
+    return None
+
+
+def positional_metavar(arg: "Argument", *, dashify: bool = False) -> str:
+    """Use the positional's name unless a metavar was explicitly provided."""
+    if (explicit := _explicit_metavar(arg)) is not None:
+        return explicit
+
+    name = (arg.display_name or arg.name or "arg").upper()
+
+    return name.replace("_", "-") if dashify else name
+
+
+def format_metavar_token(name: str, *, variadic: bool = False) -> str:
+    if name.startswith("<") and name.endswith(">"):
+        name = name[1:-1]
+
+    if variadic and not name.endswith("..."):
+        name += "..."
+
+    return f"<{name}>"
+
+
+def argument_metavar(
+    arg: "Argument",
+    *,
+    format_token: Callable[[str], str] | None = None,
+) -> str:
+    """Return the full display placeholder for an argument's value tokens."""
+    if arg.kind is ArgumentKind.POSITIONAL:
+        return " ".join([positional_metavar(arg)] * max(1, arg.cardinality.group_size))
+
+    if arg.value_shape is ValueShape.FLAG:
+        return ""
+
+    group_size = arg.cardinality.group_size
+    plan = arg.value_plan
+    if isinstance(plan, RepeatedValue):
+        plan = plan.item
+
+    if (explicit := _explicit_metavar(arg)) is not None:
+        atoms = (explicit,) * group_size
+    elif arg.choices:
+        atoms = (_inline_choice_metavar(arg.choices),) * group_size
+    elif isinstance(plan, (FixedTupleValue, ObjectValue)):
+        atoms = _plan_metavars(plan)
+    else:
+        atoms = (_semantic_value_metavar(arg.type),) * group_size
+
+    if arg.value_shape is ValueShape.LIST and len(atoms) == 1:
+        text = format_metavar_token(atoms[0], variadic=True)
+
+        return format_token(text) if format_token is not None else text
+
+    tokens = (format_metavar_token(atom) for atom in atoms)
+    text = " ".join(map(format_token, tokens) if format_token is not None else tokens)
+
+    if arg.value_shape is ValueShape.LIST:
+        return f"({text})..."
+
+    return text
 
 
 def build_flag_parts(
@@ -217,32 +285,26 @@ def build_flag_parts(
 
         return joined, flag_short, flag_long, is_option
 
-    metavar = ""
-    needs_value = arg.type is not None
-    repeated_metavar = " ".join([argument_metavar(arg)] * max(arg.cardinality.group_size, 1))
-    if not is_option or (needs_value and include_metavar):
-        metavar = repeated_metavar
+    if not is_option:
+        return argument_metavar(arg), "", "", False
 
-    def with_metavar(flag: str) -> str:
-        return f"{flag} {metavar}" if metavar else flag
+    flag_short = ", ".join(shorts)
+    flag_long = ", ".join(longs)
+    if include_metavar:
+        metavar = argument_metavar(arg)
+        if flag_long:
+            flag_long = f"{flag_long} {metavar}"
+        elif flag_short:
+            flag_short = f"{flag_short} {metavar}"
 
-    flag_short = with_metavar(shorts[0]) if shorts else ""
-    flag_long = with_metavar(longs[0]) if longs else ""
+    joined = ", ".join(flag for flag in (flag_short, flag_long) if flag)
 
-    if is_option:
-        joined = ", ".join([p for p in (flag_short, flag_long) if p])
-    else:
-        joined = metavar or (arg.name or "")
-
-    return joined, flag_short, flag_long, is_option
+    return joined, flag_short, flag_long, True
 
 
 def adaptive_argument_flag(layout: "HelpLayout", arg: "Argument") -> str:
     """Return the flag column text for an adaptive-layout row."""
-    flag, flag_short, flag_long, is_option = layout._build_flag_parts_from_argument(arg)
-    if is_option and flag_short and flag_long and layout.include_metavar_in_flag_display:
-        return f"{flag_short.split(' ', 1)[0]}, {flag_long}"
-
+    flag, _, _, _ = layout._build_flag_parts_from_argument(arg)
     return flag
 
 
@@ -350,7 +412,7 @@ def build_argument_values(layout: "HelpLayout", arg: "Argument") -> dict[str, st
 
     description = with_style(description, style.description)
 
-    default_raw = help_default_text(arg, long_flag=flag_long)
+    default_raw = _help_default_text(arg)
     styled_default = with_style(default_raw, style.default) if default_raw else ""
     pad = max(0, layout.default_field_width - ansi_len(styled_default))
 
@@ -449,26 +511,23 @@ def format_argument_row(layout: "HelpLayout", arg: "Argument", indent: int) -> s
 __all__ = [
     "adaptive_argument_flag",
     "argument_metavar",
-    "boolean_default_value",
     "build_argument_values",
     "build_extra",
     "build_flag_parts",
     "build_styled_columns",
     "default_column_texts",
     "enum_matches",
-    "format_argument_choice",
     "format_argument_row",
     "format_argument_text",
-    "format_bool_default",
     "format_choice",
+    "format_metavar_token",
     "has_help_default",
-    "help_default_text",
     "is_boolean_argument",
     "is_option_argument",
     "is_varargs_positional",
     "pad_visible",
+    "positional_metavar",
     "primary_boolean_flag",
     "styled_choices",
-    "suppress_false_default_for_positive_boolean_flag",
     "type_for_argument_help",
 ]

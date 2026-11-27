@@ -1,7 +1,6 @@
-import re
 import shutil
 
-_ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
+from stdl.st import ansi_strip
 
 
 def get_terminal_width(default: int = 80) -> int:
@@ -16,4 +15,4 @@ def get_terminal_width(default: int = 80) -> int:
 
 def strip_ansi(text: str) -> str:
     """Remove ANSI escape sequences from a string."""
-    return _ANSI_RE.sub("", text)
+    return ansi_strip(text)

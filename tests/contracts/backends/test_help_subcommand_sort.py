@@ -131,3 +131,32 @@ def test_click_help_subcommand_sort_nested_name_length_asc() -> None:
     assert _command_rows(help_text) == ["join", "repeat", "prefix-text"]
     usage = help_text.split("\n\n", maxsplit=1)[0]
     assert usage.index("join") < usage.index("repeat") < usage.index("prefix-text")
+
+
+@pytest.mark.parametrize("backend", ["argparse", "click"])
+@pytest.mark.parametrize("instance", [False, True])
+def test_class_subcommands_preserve_declaration_order_by_default(
+    backend: Literal["argparse", "click"],
+    instance: bool,
+) -> None:
+    if backend == "click":
+        pytest.importorskip("click")
+
+    class Workflow:
+        def zebra(self) -> str:
+            return "z"
+
+        def alpha(self) -> str:
+            return "a"
+
+        def middle(self) -> str:
+            return "m"
+
+        repeat_value = middle
+
+    parser = Interfacy(backend=backend)
+    parser.add_command(Workflow() if instance else Workflow)
+    help_text = render_help(parser)
+
+    assert _command_rows(help_text) == ["zebra", "alpha", "middle", "repeat-value"]
+    assert parser.invoke(args=["repeat-value"]) == "m"

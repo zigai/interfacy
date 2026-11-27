@@ -3,18 +3,22 @@ from __future__ import annotations
 import argparse
 import re
 from dataclasses import dataclass
-from enum import Enum
+from enum import Enum, StrEnum
+from pathlib import Path, PurePath
+from typing import Annotated, Literal, Optional
 
 import pytest
 
-from interfacy import BooleanMode, Interfacy
+from interfacy import BooleanMode, Interfacy, Param, params
 from interfacy.common.terminal import strip_ansi
 from interfacy.help import (
     Aligned,
     AlignedTyped,
     ArgparseLayout,
+    ClapLayout,
     HelpLayout,
     InterfacyLayout,
+    StandardLayout,
 )
 from interfacy.schema.nodes import (
     Argument,
@@ -24,6 +28,7 @@ from interfacy.schema.nodes import (
     ValueShape,
 )
 from interfacy.schema.values import ValueCardinality
+from tests.fixtures.help import render_help
 from tests.fixtures.terminal import freeze_terminal
 
 
@@ -215,7 +220,7 @@ def test_interfacy_layout_does_not_add_extra_leading_space_for_ansi_only_descrip
 
 
 @pytest.mark.parametrize("layout_cls", [Aligned, AlignedTyped])
-def test_aligned_family_keeps_true_default_for_negative_boolean_flags(
+def test_aligned_family_hides_true_default_for_negative_boolean_flags(
     layout_cls: type[Aligned | AlignedTyped],
 ) -> None:
     def compress_like(*, recursive: bool = True) -> None:
@@ -230,7 +235,8 @@ def test_aligned_family_keeps_true_default_for_negative_boolean_flags(
         for line in help_text.splitlines()
         if line.lstrip().startswith("-") and "--no-recursive" in line
     )
-    assert "true" in recursive_line.lower()
+    assert "true" not in recursive_line.lower()
+    assert "[" not in recursive_line
 
 
 @pytest.mark.parametrize("layout_cls", [Aligned, AlignedTyped])
@@ -262,3 +268,272 @@ def test_aligned_family_hides_false_default_for_positive_boolean_flags(
         if line.lstrip().startswith("-") and "--quiet" in line
     )
     assert "[" not in quiet_line
+
+
+class ShortFormat(Enum):
+    JSON = "json"
+    TABLE = "table"
+
+
+class ManyChoices(Enum):
+    ALPHA = "alpha"
+    BETA = "beta"
+    GAMMA = "gamma"
+    DELTA = "delta"
+    EPSILON = "epsilon"
+
+
+class NumericFormat(Enum):
+    SMALL = 1
+    LARGE = 2
+
+
+class CollidingFormat(StrEnum):
+    FIRST = "SECOND"
+    SECOND = "other"
+
+
+class NameFirstFormat(Enum):
+    FIRST = "SECOND"
+    SECOND = "other"
+
+
+class Port(int):
+    pass
+
+
+@pytest.mark.parametrize("layout_cls", [StandardLayout, ClapLayout, ArgparseLayout])
+def test_semantic_metavars_and_explicit_casing(
+    layout_cls: type[StandardLayout | ClapLayout | ArgparseLayout],
+) -> None:
+    @params(
+        custom_lower=Param(metavar="path"),
+        custom_range=Param(metavar="<1-32>"),
+        bare_range=Param(metavar="1-32"),
+        custom_upper=Param(metavar="HOST:PORT"),
+    )
+    def run(
+        *,
+        config: Path | None = None,
+        pure: PurePath | None = None,
+        annotated: Annotated[Optional[Path], "metadata"] = None,  # noqa: UP045
+        count: int = 3,
+        ratio: float = 0.5,
+        host: str = "localhost",
+        fmt: ShortFormat = ShortFormat.TABLE,
+        mode: Literal["fast", "safe"] = "fast",
+        many: ManyChoices = ManyChoices.ALPHA,
+        numbers: NumericFormat = NumericFormat.SMALL,
+        literal: Literal[1, True, "off"] = "off",
+        files: list[Path] | None = None,
+        tags: list[str] | None = None,
+        raw=None,
+        bare_range: int = 4,
+        custom_lower: str = "a",
+        custom_range: int = 4,
+        custom_upper: str = "127.0.0.1:8080",
+        verbose: bool = False,
+        color: bool = True,
+    ) -> None:
+        pass
+
+    parser = Interfacy(backend="argparse", help_layout=layout_cls(), auto_short_flags=False)
+    parser.add_command(run)
+    help_text = strip_ansi(parser.build_parser().format_help())
+
+    assert "--config <path>" in help_text
+    assert "--pure <path>" in help_text
+    assert "--annotated <path>" in help_text
+    assert "--count <int>" in help_text
+    assert "--ratio <float>" in help_text
+    assert "--host <string>" in help_text
+    assert "--fmt <json|table>" in help_text
+    assert "--mode <fast|safe>" in help_text
+    assert "--many <choice>" in help_text
+    assert "--numbers <SMALL|LARGE>" in help_text
+    assert "--literal <1|True|off>" in help_text
+    assert "--files <path...>" in help_text
+    assert "--tags <string...>" in help_text
+    assert "--raw <value>" in help_text
+    assert "--custom-lower <path>" in help_text
+    assert "--custom-range <1-32>" in help_text
+    assert "--bare-range <1-32>" in help_text
+    assert "--custom-upper <HOST:PORT>" in help_text
+    assert "--host HOST" not in help_text
+    assert "--config CONFIG" not in help_text
+    assert "--verbose <" not in help_text
+    assert "--no-color <" not in help_text
+
+
+@pytest.mark.parametrize("backend", ["argparse", "click"])
+@pytest.mark.parametrize("layout_cls", [StandardLayout, ClapLayout, ArgparseLayout])
+def test_metavars_match_value_token_boundaries_and_preserve_authored_positionals(
+    backend: Literal["argparse", "click"],
+    layout_cls: type[StandardLayout | ClapLayout | ArgparseLayout],
+) -> None:
+    @params(target=Param(metavar="target_ID"), limits=Param(kind="option"))
+    def command(
+        target: str,
+        *,
+        limits: tuple[int, str],
+        counts: set[int] | None = None,
+        parts: tuple[str, ...] | None = None,
+        pairs: list[tuple[int, str]] | None = None,
+        port: Port | None = None,
+    ) -> tuple[
+        str,
+        tuple[int, str],
+        set[int] | None,
+        tuple[str, ...] | None,
+        list[tuple[int, str]] | None,
+        Port | None,
+    ]:
+        return target, limits, counts, parts, pairs, port
+
+    app = Interfacy(backend=backend, help_layout=layout_cls(), auto_short_flags=False)
+    app.add_type_parser(Port, lambda text: Port(text.removeprefix("p")))
+    app.add_command(command)
+    help_text = render_help(app)
+    expected_target = "<target_ID>" if layout_cls is ClapLayout else "target_ID"
+    usage = help_text.split("\n\n", 1)[0]
+    assert "--limits <int> <string>" in usage
+    assert usage.split()[-1] == expected_target
+    assert f"\n  {expected_target}\n" in help_text
+    assert "\n  --limits <int> <string>\n" in help_text
+    assert "\n  --counts <int,...>\n" in help_text
+    assert "\n  --parts <string,...>\n" in help_text
+    assert "\n  --pairs (<int> <string>)...\n" in help_text
+    assert "\n  --port <value>\n" in help_text
+    assert app.invoke(
+        args=[
+            "example",
+            "--limits",
+            "4",
+            "four",
+            "--counts",
+            "1,2",
+            "--parts",
+            "a,b",
+            "--pairs",
+            "7",
+            "seven",
+            "8",
+            "eight",
+            "--port",
+            "p8080",
+        ]
+    ) == ("example", (4, "four"), {1, 2}, ("a", "b"), [(7, "seven"), (8, "eight")], Port(8080))
+
+
+@pytest.mark.parametrize("backend", ["argparse", "click"])
+def test_enum_metavars_advertise_tokens_that_select_every_member(
+    backend: Literal["argparse", "click"],
+) -> None:
+    def command(
+        *,
+        value_first: CollidingFormat = CollidingFormat.FIRST,
+        name_first: NameFirstFormat = NameFirstFormat.FIRST,
+    ) -> tuple[CollidingFormat, NameFirstFormat]:
+        return value_first, name_first
+
+    app = Interfacy(backend=backend, auto_short_flags=False)
+    app.add_command(command)
+    help_text = render_help(app)
+    assert "--value-first <SECOND|other>" in help_text
+    assert "--name-first <FIRST|other>" in help_text
+    assert app.invoke(args=["--value-first", "SECOND", "--name-first", "FIRST"]) == (
+        CollidingFormat.FIRST,
+        NameFirstFormat.FIRST,
+    )
+    assert app.invoke(args=["--value-first", "other", "--name-first", "other"]) == (
+        CollidingFormat.SECOND,
+        NameFirstFormat.SECOND,
+    )
+
+
+@pytest.mark.parametrize("layout_cls", [StandardLayout, ClapLayout, ArgparseLayout])
+def test_suppresses_noisy_defaults_and_renders_meaningful_defaults_last(
+    layout_cls: type[StandardLayout | ClapLayout | ArgparseLayout],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    freeze_terminal(monkeypatch, 140)
+
+    def demo(
+        *,
+        color: bool = True,
+        trace: bool | None = None,
+        verbose: bool = False,
+        prefix: str = "",
+        timeout: int = 30,
+        retries: int = 0,
+        offset: float = 0.0,
+        names: list[str] = [],  # noqa: B006
+        fmt: Literal["json", "table"] = "table",
+    ) -> None:
+        """Demo command.
+
+        Args:
+            color: Enable color output.
+            trace: Enable tracing.
+            verbose: Enable verbose logging.
+            prefix: Optional label prefix.
+            timeout: Request timeout in seconds.
+            retries: Retry count.
+            offset: Start offset.
+            names: Included names.
+            fmt: Output format.
+        """
+
+    parser = Interfacy(backend="argparse", help_layout=layout_cls(), auto_short_flags=False)
+    parser.add_command(demo)
+    help_text = strip_ansi(parser.build_parser().format_help())
+    lines = help_text.splitlines()
+
+    def option_line(flag: str) -> str:
+        return next(line for line in lines if line.lstrip().startswith(flag))
+
+    assert "--trace, --no-trace" in option_line("--trace")
+
+    for flag in ("--no-color", "--verbose", "--trace", "--prefix"):
+        assert "default" not in option_line(flag).lower()
+
+    defaults = {
+        "--timeout": "30",
+        "--retries": "0",
+        "--offset": "0.0",
+        "--names": "[]",
+        "--fmt": "table",
+    }
+    for flag, default in defaults.items():
+        suffix = (
+            f"Defaults to {default}." if layout_cls is ArgparseLayout else f"[default: {default}]"
+        )
+        assert option_line(flag).rstrip().endswith(suffix)
+
+    choices = {
+        StandardLayout: "[choices: json, table] [default: table]",
+        ClapLayout: "[possible values: json, table] [default: table]",
+        ArgparseLayout: "Choices: json, table. Defaults to table.",
+    }
+    assert option_line("--fmt").rstrip().endswith(choices[layout_cls])
+
+
+@pytest.mark.parametrize(
+    "layout_cls", [StandardLayout, ClapLayout, InterfacyLayout, ArgparseLayout]
+)
+def test_command_aliases_render_comma_separated_across_layouts(
+    layout_cls: type[StandardLayout | ClapLayout | InterfacyLayout | ArgparseLayout],
+) -> None:
+    def sources() -> None:
+        """Manage sources."""
+
+    def sync() -> None:
+        """Sync targets."""
+
+    parser = Interfacy(backend="argparse", help_layout=layout_cls())
+    parser.add_command(sources, aliases=("source", "src"))
+    parser.add_command(sync)
+    help_text = strip_ansi(parser.build_parser().format_help())
+
+    assert "sources, source, src" in help_text
+    assert "sources (source" not in help_text

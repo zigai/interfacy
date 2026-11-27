@@ -76,7 +76,12 @@ def render_diagnostic(
     else:
         usage = SchemaHelpRenderer(
             help_layout, terminal_width=width, help_flags=schema.help_flags
-        ).render_usage(schema, program, command=command_for_path(schema, diagnostic.command_path))
+        ).render_usage(
+            schema,
+            program,
+            command=command_for_path(schema, diagnostic.command_path),
+            stream=sys.stderr,
+        )
     content = build_diagnostic_content(
         diagnostic,
         program=program,

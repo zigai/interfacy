@@ -22,14 +22,12 @@ from interfacy.help.layouts.arguments import (
     build_styled_columns,
     default_column_texts,
     enum_matches,
-    format_argument_choice,
     format_argument_row,
-    format_bool_default,
     format_choice,
     has_help_default,
     is_boolean_argument,
+    positional_metavar,
     primary_boolean_flag,
-    suppress_false_default_for_positive_boolean_flag,
     type_for_argument_help,
 )
 from interfacy.help.layouts.columns import (
@@ -323,8 +321,8 @@ class HelpLayout:
     def _format_choice_for_help(self, value: Any) -> str:
         return format_choice(value)
 
-    def _format_argument_choice_for_help(self, arg: "Argument", value: Any) -> str:
-        return format_argument_choice(arg, value)
+    def _positional_metavar(self, arg: "Argument") -> str:
+        return positional_metavar(arg)
 
     @staticmethod
     def _enum_matches(value: Any, member_name: str) -> bool:
@@ -332,21 +330,6 @@ class HelpLayout:
 
     def _type_for_argument_help(self, arg: "Argument") -> Any | None:
         return type_for_argument_help(arg)
-
-    @staticmethod
-    def _format_bool_default_for_help(value: Any) -> str:
-        return format_bool_default(value)
-
-    def _suppress_false_default_for_positive_boolean_flag(
-        self,
-        default_text: str,
-        *,
-        long_flag: str,
-    ) -> str:
-        return suppress_false_default_for_positive_boolean_flag(
-            default_text,
-            long_flag=long_flag,
-        )
 
     def _style_flag_token(self, flag: str, style: TextStyle) -> str:
         return with_style(flag, style)

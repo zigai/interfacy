@@ -5,7 +5,7 @@ import textwrap
 from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import replace
-from typing import Any
+from typing import Any, TextIO
 
 from stdl.st import ansi_len, with_style
 
@@ -20,6 +20,7 @@ from interfacy.help.content import (
     render_help_content,
 )
 from interfacy.help.layouts import HelpLayout
+from interfacy.help.layouts.arguments import argument_metavar
 from interfacy.help.wrapping import wrap_usage_parts
 from interfacy.schema.nodes import (
     Argument,
@@ -131,7 +132,12 @@ class SchemaHelpRenderer:
         self._configured_terminal_width = value
 
     def render_usage(
-        self, schema: ParserSchema, prog: str, *, command: Command | None = None
+        self,
+        schema: ParserSchema,
+        prog: str,
+        *,
+        command: Command | None = None,
+        stream: TextIO | None = None,
     ) -> str:
         """Render only usage from the same schema and layout used for help."""
         with self._render_scope():
@@ -139,7 +145,7 @@ class SchemaHelpRenderer:
                 command = next(iter(schema.commands.values()))
 
             if command is None:
-                return self._build_parser_usage(schema, prog)
+                return self._build_parser_usage(schema, prog, stream=stream)
 
             return self._build_usage(
                 command,
@@ -147,6 +153,7 @@ class SchemaHelpRenderer:
                 parser_executable_flags=schema.executable_flags
                 if command.parent_path == ()
                 else None,
+                stream=stream,
             )
 
     def render_parser_help(self, schema: ParserSchema, prog: str) -> str:
@@ -379,10 +386,12 @@ class SchemaHelpRenderer:
         parts = [p for p in (command.epilog, parser_epilog) if p]
         return "\n\n".join(parts) or None
 
-    def _build_parser_usage(self, schema: ParserSchema, prog: str) -> str:
+    def _build_parser_usage(
+        self, schema: ParserSchema, prog: str, *, stream: TextIO | None = None
+    ) -> str:
         layout = self.layout
-        usage_prog = self._style_usage_text(self._normalize_prog(prog))
-        usage_prefix = self._get_usage_prefix()
+        usage_prog = self._style_usage_text(self._normalize_prog(prog), stream=stream)
+        usage_prefix = self._get_usage_prefix(stream=stream)
         usage_suffix = self._usage_token_for_commands(
             schema.commands,
             rules=schema.help_subcommand_sort_effective,
@@ -458,6 +467,7 @@ class SchemaHelpRenderer:
         prog: str,
         *,
         parser_executable_flags: list[ExecutableFlag] | None = None,
+        stream: TextIO | None = None,
     ) -> str:
         all_args = command.initializer + command.arguments
         positionals = [a for a in all_args if a.kind == ArgumentKind.POSITIONAL]
@@ -469,16 +479,12 @@ class SchemaHelpRenderer:
         )
         compact_options_usage = self.layout.compact_options_usage
 
-        usage_prefix = self._get_usage_prefix()
+        usage_prefix = self._get_usage_prefix(stream=stream)
 
-        parts: list[str] = [self._style_usage_text(self._normalize_prog(prog))]
+        parts: list[str] = [self._style_usage_text(self._normalize_prog(prog), stream=stream)]
         if compact_options_usage:
             parts.append("[OPTIONS]")
-            parts.extend(
-                self._usage_token_for_option(arg, compact_style=True)
-                for arg in options
-                if arg.required
-            )
+            parts.extend(self._usage_token_for_option(arg) for arg in options if arg.required)
         else:
             help_arg = self._get_help_argument()
             if help_arg is not None:
@@ -487,28 +493,14 @@ class SchemaHelpRenderer:
             parts.extend(self._usage_token_for_option(arg) for arg in options)
 
         for arg in positionals:
-            raw_name = arg.metavar
-            if raw_name is None or "\b" in raw_name:
-                raw_name = arg.display_name or arg.name or "arg"
-            name = raw_name.upper()
-            metavar_name = self.layout.format_usage_metavar(name, is_varargs=False)
-
+            name = self.layout._positional_metavar(arg)
             if arg.value_shape == ValueShape.LIST:
-                token = (
-                    self.layout.format_usage_metavar(name, is_varargs=True)
-                    if compact_options_usage
-                    else f"{name} ..."
-                )
+                token = self.layout.format_usage_metavar(name, is_varargs=True)
                 parts.append(token if arg.cardinality.minimum_values > 0 else f"[{token}]")
                 continue
 
-            if arg.value_shape == ValueShape.TUPLE and arg.cardinality.group_size > 1:
-                token_atom = metavar_name if compact_options_usage else name
-                token = " ".join([token_atom] * arg.cardinality.group_size)
-                parts.append(token if arg.required else f"[{token}]")
-                continue
-
-            token = metavar_name if compact_options_usage else name
+            atom = self.layout.format_usage_metavar(name)
+            token = " ".join([atom] * max(1, arg.cardinality.group_size))
             parts.append(token if arg.required else f"[{token}]")
 
         if command.subcommands:
@@ -571,61 +563,38 @@ class SchemaHelpRenderer:
 
         return fallback.replace("{command}", "{" + ",".join(choices) + "}")
 
-    def _usage_token_for_option(self, arg: Argument, *, compact_style: bool = False) -> str:
-        longs = [flag for flag in arg.flags if len(flag) > 2]
-        shorts = [flag for flag in arg.flags if len(flag) <= 2]
-        primary_flag = shorts[0] if shorts else (longs[0] if longs else f"--{arg.display_name}")
-
-        is_bool = self.layout.is_argument_boolean(arg)
-        if is_bool:
-            primary_bool = self.layout.get_primary_boolean_flag_for_argument(arg) or primary_flag
-            return primary_bool if arg.required else f"[{primary_bool}]"
-
-        if self.layout.clear_metavar:
-            return primary_flag if arg.required else f"[{primary_flag}]"
-
-        raw_metavar = arg.metavar
-        if raw_metavar is None or "\b" in raw_metavar:
-            raw_metavar = arg.display_name or arg.name or "value"
-
-        metavar = raw_metavar.upper()
-        if arg.value_shape == ValueShape.LIST:
-            if compact_style:
-                value_token = self.layout.format_usage_metavar(metavar, is_varargs=True)
-            else:
-                value_token = f"[{metavar} ...]"
-        elif arg.value_shape == ValueShape.TUPLE and arg.cardinality.group_size > 1:
-            atom = (
-                self.layout.format_usage_metavar(metavar, is_varargs=False)
-                if compact_style
-                else metavar
-            )
-            value_token = " ".join([atom] * arg.cardinality.group_size)
+    def _usage_token_for_option(self, arg: Argument) -> str:
+        primary_flag = next(
+            (flag for flag in arg.flags if not flag.startswith("--")),
+            arg.flags[0] if arg.flags else f"--{arg.display_name}",
+        )
+        if self.layout.is_argument_boolean(arg):
+            token = self.layout.get_primary_boolean_flag_for_argument(arg) or primary_flag
+        elif self.layout.clear_metavar:
+            token = primary_flag
         else:
-            value_token = (
-                self.layout.format_usage_metavar(metavar, is_varargs=False)
-                if compact_style
-                else metavar
+            format_token = (
+                self.layout.format_usage_metavar if self.layout.compact_options_usage else None
             )
-
-        token = f"{primary_flag} {value_token}"
+            token = f"{primary_flag} {argument_metavar(arg, format_token=format_token)}"
 
         return token if arg.required else f"[{token}]"
 
-    def _get_usage_prefix(self) -> str:
+    def _get_usage_prefix(self, *, stream: TextIO | None = None) -> str:
         layout = self.layout
         prefix = layout.usage_prefix or "usage: "
-        if layout.style.usage_style is not None:
-            prefix = with_style(prefix, layout.style.usage_style)
+        usage_style = layout.style.usage_style
+        if usage_style is not None:
+            prefix = with_style(prefix, usage_style, stream=stream)
 
         return prefix
 
     def _normalize_prog(self, prog: str) -> str:
         return _USAGE_PREFIX_RE.sub("", prog).strip()
 
-    def _style_usage_text(self, text: str) -> str:
+    def _style_usage_text(self, text: str, *, stream: TextIO | None = None) -> str:
         if self.layout.style.usage_text_style is not None:
-            return with_style(text, self.layout.style.usage_text_style)
+            return with_style(text, self.layout.style.usage_text_style, stream=stream)
 
         return text
 

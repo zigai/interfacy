@@ -158,8 +158,13 @@ def test_clap_layout_wraps_long_possible_values() -> None:
     parser.add_command(list_items)
 
     help_text = parser.build_parser().format_help()
-    assert "[possible values:" in help_text
-    assert "possible values: name, loc,\n" in help_text
+    lines = help_text.splitlines()
+    first = next(i for i, line in enumerate(lines) if "[possible values:" in line)
+    last = next(i for i, line in enumerate(lines) if "[default: name]" in line)
+    assert last > first
+    assert " ".join(" ".join(lines[first : last + 1]).split()).endswith(
+        "[possible values: name, loc, ruff_rate, mypy_rate, pylint_rate, pylint_score] [default: name]"
+    )
 
 
 def test_clap_layout_single_command_description_precedes_usage() -> None:
@@ -225,7 +230,7 @@ def test_clap_layout_wrapped_description_continuation_aligns() -> None:
     help_text = parser.build_parser().format_help()
 
     lines = help_text.splitlines()
-    first = next(line for line in lines if "--crf <CRF>" in line)
+    first = next(line for line in lines if "--crf <int>" in line)
     first_idx = first.index("Constant")
     second = next(line for line in lines if "ipsum dolor sit amet" in line)
     second_idx = second.index("ipsum")
@@ -254,8 +259,8 @@ def test_clap_layout_group_defaults_align_in_same_column() -> None:
     ops_parser = action.choices["ops"]
     help_text = ops_parser.format_help()
 
-    region_line = next(line for line in help_text.splitlines() if "--region <REGION>" in line)
-    retries_line = next(line for line in help_text.splitlines() if "--retries <RETRIES>" in line)
+    region_line = next(line for line in help_text.splitlines() if "--region <string>" in line)
+    retries_line = next(line for line in help_text.splitlines() if "--retries <int>" in line)
     assert region_line.index("[default:") == retries_line.index("[default:")
 
 
@@ -446,10 +451,8 @@ def test_clap_layout_defaults_align_when_option_label_exceeds_base_width() -> No
     parser.add_command(keyword_only_options)
 
     help_text = parser.build_parser().format_help()
-    region_line = next(line for line in help_text.splitlines() if "--region <REGION>" in line)
-    timeout_line = next(
-        line for line in help_text.splitlines() if "--timeout-s <TIMEOUT-S>" in line
-    )
+    region_line = next(line for line in help_text.splitlines() if "--region <string>" in line)
+    timeout_line = next(line for line in help_text.splitlines() if "--timeout-s <float>" in line)
     assert region_line.index("[default:") == timeout_line.index("[default:")
 
 
@@ -580,24 +583,24 @@ def test_standard_layout_does_not_leave_blank_metavar_slots_in_usage() -> None:
 
     assert "[-c ]" not in usage_block
     assert "[-d ]" not in usage_block
-    assert "[-c]" in usage_block
-    assert "[-d]" in usage_block
+    assert "[-c <int>]" in usage_block
+    assert "[-d <float>]" in usage_block
 
 
 def test_modern_detail_continuation_uses_detail_column(monkeypatch: pytest.MonkeyPatch) -> None:
     freeze_terminal(monkeypatch, 60)
 
-    def demo(*, mode: Literal["fast", "safe", "balanced"] = "balanced") -> None:
+    def demo(*, mode: Literal["fast", "safe", "balanced", "conservative"] = "balanced") -> None:
         return None
 
     parser = Interfacy(backend="argparse", help_layout=Modern(), print_result=False)
     parser.add_command(demo)
     help_text = re.sub(r"\x1b\[[0-9;]*m", "", parser.build_parser().format_help())
     lines = help_text.splitlines()
-    first = next(line for line in lines if "--mode" in line and "choices:" in line)
-    second = next(line for line in lines if "fast, safe, balanced" in line)
-
-    assert first.index("→") == second.index("fast")
+    first = next(i for i, line in enumerate(lines) if "--mode" in line and "choices:" in line)
+    continuation = lines[first + 1]
+    assert continuation.lstrip().startswith("conservative")
+    assert lines[first].index("→") == continuation.index("conservative")
 
 
 @pytest.mark.parametrize("layout_cls", [Aligned, AlignedTyped])

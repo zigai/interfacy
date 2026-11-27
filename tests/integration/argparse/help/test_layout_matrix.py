@@ -478,7 +478,7 @@ def test_argparse_layout_long_option_help_stays_inline_with_readable_gap(
         )
     )
     lines = help_text.splitlines()
-    bounds_line = next(line for line in lines if "-b, --bounds BOUNDS BOUNDS" in line)
+    bounds_line = next(line for line in lines if "-b, --bounds <int> <int>" in line)
     assert "Defaults to (1, 10)." in bounds_line
 
 
@@ -487,19 +487,19 @@ def test_argparse_layout_long_option_help_stays_inline_with_readable_gap(
     [
         (
             ["path-ops", "--help"],
-            "-l, --level LEVEL",
+            "-l, --level <int>",
             "Show this help message and exit",
             "Defaults to 2.",
         ),
         (
             ["report-tool", "output-dir", "compare", "--help"],
-            "-m, --mode MODE",
+            "-m, --mode <strict|loose>",
             "Show this help message and exit",
-            "Defaults to strict.",
+            "Choices: strict, loose.",
         ),
         (
             ["ops", "workspace", "cache-prune", "--help"],
-            "-l, --limit LIMIT",
+            "-l, --limit <int>",
             "Show this help message and exit",
             "Defaults to 100.",
         ),
@@ -541,8 +541,8 @@ def test_clap_layout_default_columns_align_for_long_option_names(
         )
     )
     lines = help_text.splitlines()
-    region_line = next(line for line in lines if "--region <REGION>" in line)
-    timeout_line = next(line for line in lines if "--timeout-s <TIMEOUT-S>" in line)
+    region_line = next(line for line in lines if "--region <string>" in line)
+    timeout_line = next(line for line in lines if "--timeout-s <float>" in line)
     assert region_line.index("[default:") == timeout_line.index("[default:")
 
 
@@ -563,10 +563,10 @@ def test_clap_layout_default_block_without_description_has_no_extra_leading_gap(
     lines = help_text.splitlines()
     help_line = next(line for line in lines if "--help" in line and "Print help" in line)
     region_line = next(
-        line for line in lines if "--region <REGION>" in line and "[default:" in line
+        line for line in lines if "--region <string>" in line and "[default:" in line
     )
     timeout_line = next(
-        line for line in lines if "--timeout-s <TIMEOUT-S>" in line and "[default:" in line
+        line for line in lines if "--timeout-s <float>" in line and "[default:" in line
     )
 
     help_desc_idx = help_line.index("Print help")
@@ -594,7 +594,7 @@ def test_clap_layout_no_description_default_aligns_to_help_text_column(
     )
     lines = help_text.splitlines()
     help_line = next(line for line in lines if "--help" in line and "Print help" in line)
-    limit_line = next(line for line in help_text.splitlines() if "--limit <LIMIT>" in line)
+    limit_line = next(line for line in help_text.splitlines() if "--limit <int>" in line)
     assert limit_line.index("[default:") == help_line.index("Print help")
 
 
@@ -776,7 +776,7 @@ def test_layout_matrix_aligns_help_payload_columns_across_layouts_and_commands(
     assert not failures, "Misaligned help payload columns:\n" + "\n".join(failures)
 
 
-def test_standard_layout_hides_option_metavar_by_default() -> None:
+def test_standard_layout_displays_semantic_option_metavar_by_default() -> None:
     def demo(*, level: int = 2) -> None:
         return None
 
@@ -784,8 +784,8 @@ def test_standard_layout_hides_option_metavar_by_default() -> None:
     parser.add_command(demo)
     help_text = parser.build_parser().format_help()
 
+    assert "-l, --level <int>" in help_text
     assert "-l, --level LEVEL" not in help_text
-    assert "--level" in help_text
 
 
 def test_standard_layout_renders_defaults_with_bracket_default_block() -> None:
@@ -986,12 +986,13 @@ def test_interfacy_layout_help_and_type_metadata_align_in_same_column() -> None:
         line for line in help_text.splitlines() if "--help" in line and "Show " in line
     )
     level_line = next(
-        line for line in help_text.splitlines() if "--level" in line and "[default=" in line
+        line for line in help_text.splitlines() if "--level" in line and "[type:" in line
     )
-    assert help_line.index("Show") == level_line.index("[default=")
+    assert help_line.index("Show") == level_line.index("[type:")
+    assert level_line.endswith("[type: int, default=2]")
 
 
-def test_interfacy_layout_displays_empty_string_defaults_explicitly() -> None:
+def test_interfacy_layout_suppresses_empty_string_defaults() -> None:
     def db_tool(*, db_path: str = "") -> None:
         """SQLite database path. Use the configured default when empty."""
         return None
@@ -1000,11 +1001,10 @@ def test_interfacy_layout_displays_empty_string_defaults_explicitly() -> None:
     parser.add_command(db_tool)
 
     help_text = re.sub(r"\x1b\[[0-9;]*m", "", parser.build_parser().format_help())
-    db_line = next(
-        line for line in help_text.splitlines() if "--db-path" in line and "[default=" in line
-    )
+    db_line = next(line for line in help_text.splitlines() if "--db-path" in line)
 
-    assert '[default="", type: str]' in db_line
+    assert "default=" not in db_line
+    assert "[type: str]" in db_line
 
 
 def test_aligned_layout_help_only_option_row_is_not_over_indented() -> None:

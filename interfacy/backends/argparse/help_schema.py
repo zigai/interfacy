@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 from collections.abc import Callable, Sequence
 
+from interfacy.backends.argparse.argument_kwargs import DestinationMetavar
 from interfacy.declarations.params import BooleanMode
 from interfacy.schema.nodes import (
     Argument,
@@ -66,7 +67,10 @@ def action_metavar(action: argparse.Action) -> str | None:
         action (argparse.Action): Action to inspect.
     """
     metavar = action.metavar
-    return metavar if isinstance(metavar, str) else None
+    if isinstance(metavar, str) and not isinstance(metavar, DestinationMetavar):
+        return metavar
+
+    return None
 
 
 def action_value_shape(action: argparse.Action) -> ValueShape:
@@ -82,7 +86,7 @@ def action_value_shape(action: argparse.Action) -> ValueShape:
         return ValueShape.LIST
     if isinstance(action.nargs, int) and action.nargs > 1:
         return ValueShape.TUPLE
-    if action.nargs in ("*", "+"):
+    if action.nargs in ("*", "+", argparse.REMAINDER):
         return ValueShape.LIST
 
     return ValueShape.SINGLE
@@ -100,7 +104,7 @@ def action_cardinality(action: argparse.Action) -> ValueCardinality:
         return ValueCardinality(0, 0, 0)
     if nargs == "?":
         return ValueCardinality(0, 1, 1)
-    if nargs == "*":
+    if nargs in ("*", argparse.REMAINDER):
         return ValueCardinality(0, None, 1)
     if nargs == "+":
         return ValueCardinality(1, None, 1)
@@ -157,7 +161,7 @@ def argument_from_action(action: argparse.Action, dest_name: str) -> Argument:
     arg_type = action.type if isinstance(action.type, type) else None
     parser = action.type if callable(action.type) else None
 
-    if arg_type is None and value_shape != ValueShape.FLAG:
+    if action.type is None and value_shape != ValueShape.FLAG:
         arg_type = str
 
     boolean_behavior: BooleanBehavior | None = None
@@ -281,6 +285,9 @@ def implicit_command(
     subcommands: dict[str, Command] | None = None
 
     for action in actions:
+        if action.help == argparse.SUPPRESS:
+            continue
+
         if isinstance(action, argparse._HelpAction):  # type: ignore[private-member-access]
             continue
 

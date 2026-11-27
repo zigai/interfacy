@@ -43,11 +43,11 @@ def test_click_standard_layout_renders_schema_metadata_in_help() -> None:
     command = parser.build_parser()
     help_text = command.get_help(click.Context(command))
 
-    assert "-l, --level" in help_text
-    assert "-m, --mode" in help_text
+    assert "-l, --level <int>" in help_text
+    assert "-m, --mode <fast|safe|balanced>" in help_text
     assert "[default: 2]" in help_text
     normalized = " ".join(help_text.split())
-    assert "[default: balanced] [choices: fast, safe, balanced]" in normalized
+    assert "[choices: fast, safe, balanced] [default: balanced]" in normalized
 
 
 def test_click_argparse_layout_renders_metavars_and_schema_metadata_in_help() -> None:
@@ -60,11 +60,11 @@ def test_click_argparse_layout_renders_metavars_and_schema_metadata_in_help() ->
     command = parser.build_parser()
     help_text = command.get_help(click.Context(command))
 
-    assert "-l, --level LEVEL" in help_text
-    assert "-m, --mode MODE" in help_text
+    assert "-l, --level <int>" in help_text
+    assert "-m, --mode <fast|safe|balanced>" in help_text
     assert "Defaults to 2." in help_text
     normalized = " ".join(help_text.split())
-    assert "Defaults to balanced. Choices: fast, safe, balanced." in normalized
+    assert "Choices: fast, safe, balanced. Defaults to balanced." in normalized
 
 
 def fn_tuple_mixed(values: tuple[int, str, float]) -> tuple[int, str, float]:

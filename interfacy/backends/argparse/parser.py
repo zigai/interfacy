@@ -65,7 +65,7 @@ def _parser_layouts(
     share: bool,
 ) -> tuple[HelpLayout, DiagnosticLayout]:
     if help_layout is None:
-        help_layout = StandardLayout(include_metavar_in_flag_display=True)
+        help_layout = StandardLayout()
     elif not share:
         help_layout = deepcopy(help_layout)
 

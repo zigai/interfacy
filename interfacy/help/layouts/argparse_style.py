@@ -96,8 +96,6 @@ class ArgparseLayout(HelpLayout):
             return description
 
         default_text = format_default_for_help(default)
-        if default_text in {"", '""'}:
-            default_text = "''"
 
         if cls._description_mentions_same_default(description, default_text):
             return description
@@ -125,30 +123,16 @@ class ArgparseLayout(HelpLayout):
         indent: int = 2,  # noqa: ARG002 - API compatibility
     ) -> str:
         description = self.format_description(argument_help_text(arg))
-        has_default = (
-            not arg.required
-            and arg.argument_default.appears_in_help
-            and arg.argument_default.value is not None
-        )
-        default_value = arg.argument_default.value
-        if has_default and self._arg_is_bool(arg):
-            if arg.boolean_behavior is not None:
-                default_value = arg.boolean_behavior.default
-            rendered_default = self._format_bool_default_for_help(default_value)
-            has_default = bool(
-                self._suppress_false_default_for_positive_boolean_flag(
-                    rendered_default,
-                    long_flag=self._get_primary_boolean_flag_from_argument(arg),
-                )
-            )
-        description = self._with_default_sentence(description, has_default, default_value)
         choices = (
-            [self._format_argument_choice_for_help(arg, choice) for choice in arg.choices]
+            [self._format_choice_for_help(choice) for choice in arg.choices]
             if arg.choices
             else None
         )
+        description = self._with_choices_sentence(description, choices)
+        has_default = self._arg_has_default(arg)
+        default_value = arg.argument_default.value
 
-        return self._with_choices_sentence(description, choices)
+        return self._with_default_sentence(description, has_default, default_value)
 
 
 __all__ = [

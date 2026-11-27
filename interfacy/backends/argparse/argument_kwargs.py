@@ -68,6 +68,12 @@ def set_callable_type_name(value: Any) -> None:
         pass
 
 
+class DestinationMetavar(str):
+    """An inferred name for native argparse output, not an authored override."""
+
+    __slots__ = ()
+
+
 def normalize_argument_kwargs(
     original_dest: str,
     nest_separator: str,
@@ -92,7 +98,7 @@ def normalize_argument_kwargs(
     if nest_separator in dest_for_metavar:
         dest_for_metavar = dest_for_metavar.split(nest_separator)[-1]
 
-    kwargs["metavar"] = dest_for_metavar.replace("_", "-").upper()
+    kwargs["metavar"] = DestinationMetavar(dest_for_metavar.replace("_", "-").upper())
 
     return kwargs
 

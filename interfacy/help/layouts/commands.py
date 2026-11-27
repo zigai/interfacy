@@ -15,11 +15,11 @@ if TYPE_CHECKING:  # pragma: no cover
 
 
 def format_command_display_name(name: str, aliases: tuple[str, ...] = ()) -> str:
-    """Return a command name followed by its aliases in parentheses."""
+    """Return a command name followed by its comma-separated aliases."""
     if not aliases:
         return name
 
-    return f"{name} ({', '.join(aliases)})"
+    return ", ".join((name, *aliases))
 
 
 def format_command_group_heading(group_title: str, style: "HelpStyle") -> str:
