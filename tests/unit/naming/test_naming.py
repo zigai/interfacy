@@ -114,8 +114,7 @@ def test_reverse_translations_util():
     assert reversed_args == {"user_id": 123, "is_active": True, "extra": "data"}
 
 
-def test_flag_strategy_boolean_inversion_short_flags():
-    """Verify DefaultFlagStrategy generates correct flags for inverted booleans."""
+def test_flag_strategy_abbreviates_the_positive_boolean_spelling():
     strategy = DefaultFlagStrategy(style="keyword_only")
     gen = DefaultAbbreviationGenerator()
     taken: list[str] = []
@@ -126,9 +125,7 @@ def test_flag_strategy_boolean_inversion_short_flags():
     param = Function(fn_verbose).params[0]
     flags = strategy.get_arg_flags("verbose", param, taken, gen)
 
-    # Boolean with default=True generates --verbose with one-char short alias.
-    assert "--verbose" in flags
-    assert "-n" in flags
+    assert flags == ("-v", "--verbose")
 
 
 def test_flag_strategy_positional_logic():

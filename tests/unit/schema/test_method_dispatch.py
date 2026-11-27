@@ -31,7 +31,6 @@ def execution_context() -> ExecutionContext:
     return ExecutionContext(
         commands={},
         argument_names=NameMapping(lambda x: x),
-        command_names=NameMapping(lambda x: x),
         type_parser=StrToTypeParser(),
         schema=None,
         read_piped_input=lambda: None,

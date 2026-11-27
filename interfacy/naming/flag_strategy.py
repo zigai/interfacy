@@ -187,23 +187,13 @@ class DefaultFlagStrategy(FlagStrategy):
         if not is_bool_flag and param.is_required and self.style == "required_positional":
             return (effective_name,)
 
-        flag_long = (
-            f"--{effective_name}".strip()
-            if is_bool_flag or len(effective_name) > 1
-            else f"-{effective_name}".strip()
-        )
+        flag_long = f"--{effective_name}"
 
         flags: tuple[str, ...] = (flag_long,)
 
-        abbrev_name = effective_name
-        if is_bool_flag:
-            default_value = param.default if param.has_default else False
-            if default_value is True:
-                abbrev_name = f"no-{name}"
-
-        if flag_short := abbrev_gen.generate(abbrev_name, taken_flags):
+        if flag_short := abbrev_gen.generate(effective_name, taken_flags):
             flag_short = flag_short.strip()
-            if flag_short and flag_short not in (name, abbrev_name):
+            if flag_short:
                 flags = (f"-{flag_short}", flag_long)
 
         return flags

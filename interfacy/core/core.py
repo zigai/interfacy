@@ -132,11 +132,16 @@ def derive_components(
     else:
         type_parser = build_default_type_parser(from_file=settings.allow_args_from_file)
 
+    abbreviation_gen = (
+        settings.abbreviation_gen
+        if settings.abbreviation_gen is not None
+        else DefaultAbbreviationGenerator(max_generated_len=settings.abbreviation_max_generated_len)
+    )
+
     return CoreComponents(
         help_layout=configure_help_layout(settings, current_layout, reset_fields),
         flag_strategy=settings.flag_strategy or DefaultFlagStrategy(),
-        abbreviation_gen=settings.abbreviation_gen
-        or DefaultAbbreviationGenerator(max_generated_len=settings.abbreviation_max_generated_len),
+        abbreviation_gen=abbreviation_gen,
         type_parser=type_parser,
         runtime_policy=RuntimePolicy(
             display_result=settings.print_result,
@@ -533,7 +538,6 @@ class InterfacyCore:
         return ExecutionContext(
             commands=schema.commands,
             argument_names=self.flag_strategy.argument_translator,
-            command_names=self.flag_strategy.command_translator,
             type_parser=self.type_parser,
             schema=schema,
             read_piped_input=self.pipes.read_input,

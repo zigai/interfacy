@@ -63,6 +63,8 @@ class Interfacy:
             Only the argparse backend supports it.
         sys_exit_enabled: Preserve the pre-0.8 embedded ``run()`` behavior when false.
         flag_strategy: Strategy for deriving option flags from Python names.
+        auto_short_flags: Automatically generate short flags for options. Set to ``False`` to
+            disable automatic short-flag generation while keeping explicitly declared short flags.
         abbreviation_gen: Generator used for short option flags.
         abbreviation_max_generated_len: Maximum generated short-flag length. Must be >= 1.
         abbreviation_scope: Scope where generated short flags may be reused.
@@ -107,6 +109,7 @@ class Interfacy:
         allow_option_prefixes: bool = False,
         sys_exit_enabled: bool = True,
         flag_strategy: FlagStrategy | None = None,
+        auto_short_flags: bool = True,
         abbreviation_gen: AbbreviationGenerator | None = None,
         abbreviation_max_generated_len: int = 1,
         abbreviation_scope: AbbreviationScope = "top_level_options",
@@ -188,6 +191,7 @@ class Interfacy:
         allow_args_from_file: bool | UnsetType = UNSET,
         allow_option_prefixes: bool | UnsetType = UNSET,
         flag_strategy: FlagStrategy | UnsetType | None = UNSET,
+        auto_short_flags: bool | UnsetType = UNSET,
         abbreviation_gen: AbbreviationGenerator | UnsetType | None = UNSET,
         abbreviation_max_generated_len: int | UnsetType = UNSET,
         abbreviation_scope: AbbreviationScope | UnsetType = UNSET,

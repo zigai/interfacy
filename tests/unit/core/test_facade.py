@@ -8,6 +8,7 @@ import interfacy
 from interfacy import CommandGroup, DuplicatePluginError, Interfacy, Param
 from interfacy.exceptions import ConfigurationError, UsageError
 from interfacy.help import HelpContent, HelpContext
+from interfacy.naming import AbbreviationGenerator
 from interfacy.plugins import ConfigureContext, InterfacyPlugin, SchemaTransformContext
 from interfacy.schema.nodes import ParserSchema
 from tests.fixtures.help import render_help
@@ -178,6 +179,101 @@ def test_command_group_instance_method_accepts_params(backend: str) -> None:
     assert parser.invoke(args=["tools", "tool", "render", "--style", "json"]) == "json"
 
 
+@pytest.mark.parametrize("backend", ["argparse", "click"])
+def test_short_flag_opt_in_uses_custom_generator_across_setup_changes(backend: str) -> None:
+    class Generator(AbbreviationGenerator):
+        def generate(self, value: str, taken: list[str]) -> str | None:
+            return {"host": "z", "port": "y"}.get(value)
+
+    def serve(host: str = "local", port: int = 10) -> tuple[str, int]:
+        return host, port
+
+    parser = Interfacy(backend=backend, auto_short_flags=False, abbreviation_gen=Generator())
+    parser.add_command(serve, params={"host": Param(short=True)})
+
+    assert parser.invoke(args=["-z", "remote", "--port", "20"]) == ("remote", 20)
+
+    with pytest.raises(UsageError):
+        parser.invoke(args=["-y", "20"])
+
+    parser.apply_setup(auto_short_flags=True)
+    assert parser.invoke(args=["-z", "remote", "-y", "20"]) == ("remote", 20)
+    parser.apply_setup(auto_short_flags=False)
+    with pytest.raises(UsageError):
+        parser.invoke(args=["-y", "20"])
+
+    assert parser.invoke(args=["-z", "remote"]) == ("remote", 10)
+
+
+@pytest.mark.parametrize("backend", ["argparse", "click"])
+def test_short_flag_policy_applies_to_groups_classes_and_instances(backend: str) -> None:
+    class Tool:
+        def render(self, output: str = "text") -> str:
+            return output
+
+    group = CommandGroup("tools")
+    group.add_command(Tool, name="class-tool")
+    group.add_command(Tool(), name="instance-tool")
+    parser = Interfacy(backend=backend, auto_short_flags=False)
+    parser.add_command(group)
+
+    for name in ("class-tool", "instance-tool"):
+        assert parser.invoke(args=["tools", name, "render", "--output", "json"]) == "json"
+
+        with pytest.raises(UsageError):
+            parser.invoke(args=["tools", name, "render", "-o", "json"])
+
+    parser.apply_setup(auto_short_flags=True)
+    assert parser.invoke(args=["tools", "class-tool", "render", "-o", "json"]) == "json"
+    assert parser.invoke(args=["tools", "instance-tool", "render", "-o", "json"]) == "json"
+
+
+@pytest.mark.parametrize("backend", ["argparse", "click"])
+def test_short_opt_in_uses_configured_abbreviation_length(backend: str) -> None:
+    def serve(host: str = "local", header: str = "none") -> tuple[str, str]:
+        return host, header
+
+    parser = Interfacy(backend=backend, auto_short_flags=False, abbreviation_max_generated_len=2)
+    parser.add_command(serve, params={"host": Param(short=True), "header": Param(short=True)})
+    assert parser.invoke(args=["-h", "remote", "-he", "accept"]) == ("remote", "accept")
+
+
+@pytest.mark.parametrize("backend", ["argparse", "click"])
+def test_short_opt_out_preserves_boolean_negative_prefix(backend: str) -> None:
+    def serve(cache: bool = True, verbose: bool = False) -> tuple[bool, bool]:
+        return cache, verbose
+
+    parser = Interfacy(backend=backend, auto_short_flags=False, bool_negative_prefix="without-")
+    parser.add_command(serve, params={"cache": Param(short=True), "verbose": Param(short="v")})
+    assert parser.invoke(args=["--without-cache", "-v"]) == (False, True)
+
+    with pytest.raises(UsageError):
+        parser.invoke(args=["-c"])
+
+    positive_only = Interfacy(backend=backend, auto_short_flags=False, bool_negative_prefix=None)
+    positive_only.add_command(
+        serve, params={"cache": Param(short=True), "verbose": Param(short="v")}
+    )
+    assert positive_only.invoke(args=["-c", "-v"]) == (True, True)
+
+
+@pytest.mark.parametrize("backend", ["argparse", "click"])
+def test_single_letter_options_follow_short_flag_policy(backend: str) -> None:
+    def serve(x: int = 1, y: int = 2) -> tuple[int, int]:
+        return x, y
+
+    parser = Interfacy(backend=backend, auto_short_flags=False)
+    parser.add_command(serve, params={"y": Param(short=True)})
+
+    assert parser.invoke(args=["--x", "4", "-y", "5"]) == (4, 5)
+
+    with pytest.raises(UsageError):
+        parser.invoke(args=["-x", "4"])
+
+    parser.apply_setup(auto_short_flags=True)
+    assert parser.invoke(args=["-x", "4", "--y", "5"]) == (4, 5)
+
+
 def test_unknown_top_level_attribute_raises_attribute_error() -> None:
     assert not hasattr(interfacy, "not_a_public_export")
 
@@ -228,6 +324,7 @@ def test_apply_setup_duplicate_plugins_is_atomic(capsys: pytest.CaptureFixture[s
         "full_error_traceback",
         "allow_args_from_file",
         "allow_option_prefixes",
+        "auto_short_flags",
         "abbreviation_max_generated_len",
         "abbreviation_scope",
         "include_inherited_methods",

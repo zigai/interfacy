@@ -5,13 +5,14 @@ from pathlib import Path
 import pytest
 from platformdirs import user_config_path
 
-from interfacy import UNSET
+from interfacy import UNSET, Interfacy
 from interfacy.cli.config import (
     apply_config_defaults,
     get_default_config_paths,
     load_config,
 )
-from interfacy.exceptions import ConfigurationError
+from interfacy.cli.main import build_runner_kwargs
+from interfacy.exceptions import ConfigurationError, UsageError
 from interfacy.help import Aligned, AlignedTyped, InterfacyLayout, Modern
 from interfacy.help.colors import Aurora
 from interfacy.naming.abbreviations import DefaultAbbreviationGenerator
@@ -74,7 +75,35 @@ def test_load_config_omits_absent_boolean_values(tmp_path: Path) -> None:
 
     config = load_config(config_path)
     assert all(getattr(config, name) is None for name in BOOLEAN_SETTINGS)
-    assert apply_config_defaults(config, {}) == {}
+    assert apply_config_defaults(config, {}) == {"auto_short_flags": True}
+
+
+@pytest.mark.parametrize("backend", ["argparse", "click"])
+def test_config_short_flags_reach_public_invocation(tmp_path: Path, backend: str) -> None:
+    config_path = tmp_path / "config.toml"
+    config_path.write_text("[abbreviations]\nauto_short_flags = false\n", encoding="utf-8")
+    settings = apply_config_defaults(load_config(config_path), {"backend": backend})
+    parser = Interfacy(**build_runner_kwargs(settings))
+
+    def serve(host: str = "local") -> str:
+        return host
+
+    parser.add_command(serve)
+    assert parser.invoke(args=["--host", "remote"]) == "remote"
+
+    with pytest.raises(UsageError):
+        parser.invoke(args=["-h", "remote"])
+
+    parser.apply_setup(auto_short_flags=True)
+    assert parser.invoke(args=["-h", "remote"]) == "remote"
+
+
+@pytest.mark.parametrize("literal", ['"false"', "0", "1"])
+def test_config_rejects_non_boolean_auto_short_flags(tmp_path: Path, literal: str) -> None:
+    config_path = tmp_path / "config.toml"
+    config_path.write_text(f"[abbreviations]\nauto_short_flags = {literal}\n", encoding="utf-8")
+    with pytest.raises(ConfigurationError, match="auto_short_flags must be a bool"):
+        apply_config_defaults(load_config(config_path), {})
 
 
 @pytest.mark.parametrize("layout_type", [Aligned, AlignedTyped])

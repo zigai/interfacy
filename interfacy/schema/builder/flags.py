@@ -6,7 +6,7 @@ from objinspect import Parameter
 
 from interfacy.declarations.params import Param
 from interfacy.exceptions import ConfigurationError, ReservedFlagError
-from interfacy.introspection.annotations import is_bool_annotation
+from interfacy.naming.abbreviations import NoAbbreviations
 from interfacy.naming.flag_strategy import (
     FlagAllocationState,
     get_arg_flags_for_parameter,
@@ -85,19 +85,18 @@ def short_flag_from_setting(
     """
     if setting.short is False:
         return None
+
     if isinstance(setting.short, str):
         return setting.short
-    if setting.short is True or setting.short is None:
-        short = abbreviation_gen.generate(abbrev_name, list(taken_flags))
-        return f"-{short.strip()}" if short else None
 
-    return None
+    short = abbreviation_gen.generate(abbrev_name, list(taken_flags))
+
+    return f"-{short.strip()}" if short else None
 
 
 def flags_from_declared_param(
     *,
     translated_name: str,
-    param: Parameter,
     setting: Param,
     taken_flags: list[str],
     abbreviation_gen: Any,
@@ -107,7 +106,6 @@ def flags_from_declared_param(
 
     Args:
         translated_name (str): CLI-translated parameter name.
-        param (Parameter): Inspected parameter.
         setting (Param): Param declaration.
         taken_flags (list[str]): Reserved flag keys, updated in place.
         abbreviation_gen (Any): Abbreviation generator.
@@ -119,15 +117,10 @@ def flags_from_declared_param(
 
     long_flag = setting.long or f"--{translated_name}"
     flags: tuple[str, ...] = (long_flag,)
-    abbrev_name = long_flag.lstrip("-")
-    if param.is_typed and is_bool_annotation(param.type):
-        default_value = param.default if param.has_default else False
-        if default_value is True:
-            abbrev_name = f"no-{abbrev_name}"
 
     short_flag = short_flag_from_setting(
         setting,
-        abbrev_name=abbrev_name,
+        abbrev_name=long_flag[2:],
         taken_flags=taken_flags,
         abbreviation_gen=abbreviation_gen,
     )
@@ -148,6 +141,7 @@ def flags_for_parameter(
     declared_param: Param | None,
     flag_strategy: Any,
     abbreviation_gen: Any,
+    auto_short_flags: bool = True,
 ) -> tuple[str, ...]:
     """
     Allocate and reserve the flags of one parameter.
@@ -162,10 +156,14 @@ def flags_for_parameter(
         declared_param (Param | None): Param declared for the parameter.
         flag_strategy (Any): Flag strategy.
         abbreviation_gen (Any): Abbreviation generator.
+        auto_short_flags: Whether to generate short flags without a per-parameter opt-in.
 
     Raises:
         ReservedFlagError: The parameter name or one of its flags is already reserved.
     """
+    if not auto_short_flags and (declared_param is None or declared_param.short is not True):
+        abbreviation_gen = NoAbbreviations()
+
     if declared_param is not None and declared_param.kind == "positional":
         if translated_name in taken_flags:
             raise ReservedFlagError(translated_name)
@@ -179,7 +177,6 @@ def flags_for_parameter(
     ):
         return flags_from_declared_param(
             translated_name=translated_name,
-            param=param,
             setting=declared_param,
             taken_flags=taken_flags,
             abbreviation_gen=abbreviation_gen,

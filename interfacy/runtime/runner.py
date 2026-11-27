@@ -183,18 +183,13 @@ class SchemaRunner:
         args.pop(command_name, None)
         logger.info("Subcommand namespace keys: %s", sorted(command_args))
 
-        resolved_name = self.context.command_names.reverse(command_name)
-        try:
-            method = runtime_cls.get_method(command_name)
-        except KeyError:
-            method = runtime_cls.get_method(resolved_name)
-
-        command_args = self._apply_pipe(command, command_args, subcommand=command_name)
         subcommand_spec = self._schema_subcommand_for(command, command_name)
-        if subcommand_spec is not None:
-            command_args = self._reconstruct_expanded_models(
-                command_args, subcommand_spec.arguments
-            )
+        if subcommand_spec is None or not isinstance(subcommand_spec.obj, Method):
+            raise InvalidCommandError(command_name)
+
+        method = subcommand_spec.obj
+        command_args = self._apply_pipe(command, command_args, subcommand=command_name)
+        command_args = self._reconstruct_expanded_models(command_args, subcommand_spec.arguments)
 
         if not runtime_cls.is_initialized and not method.is_static:
             if runtime_cls.init_method:

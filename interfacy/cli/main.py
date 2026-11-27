@@ -80,12 +80,12 @@ def build_parser(settings: dict[str, Any]) -> ArgumentParser:
         "--version",
         action="version",
         version=f"interfacy {version('interfacy')}",
-        help="show version and exit.",
+        help="Show version and exit.",
     )
     parser.add_argument(
         "--config-paths",
         action="store_true",
-        help="print config file search paths and exit.",
+        help="Print config file search paths and exit.",
     )
 
     if settings.get("tab_completion"):
@@ -122,6 +122,7 @@ def build_runner_kwargs(settings: dict[str, Any]) -> dict[str, Any]:
     for key in (
         "diagnostic_layout",
         "flag_strategy",
+        "auto_short_flags",
         "abbreviation_gen",
         "abbreviation_max_generated_len",
         "abbreviation_scope",

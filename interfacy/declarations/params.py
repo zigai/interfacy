@@ -173,7 +173,7 @@ class Param:
     @property
     def has_flag_overrides(self) -> bool:
         """Whether this setting changes flag generation."""
-        return self.flags is not None or self.long is not None or self.short not in (None, True)
+        return self.flags is not None or self.long is not None or self.short is not None
 
 
 ParamInput: TypeAlias = Param | Mapping[str, Any]

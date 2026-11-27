@@ -16,7 +16,6 @@ from interfacy.schema.nodes import COMMAND_KEY, Command, ParserSchema
 class ExecutionContext:
     commands: dict[str, Command]
     argument_names: NameMapping
-    command_names: NameMapping
     type_parser: StrToTypeParser
     schema: ParserSchema | None
     read_piped_input: Callable[[], str | None]

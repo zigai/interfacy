@@ -71,7 +71,7 @@ class DefaultAbbreviationGenerator(AbbreviationGenerator):
                 candidate
                 and len(candidate) <= self.max_generated_len
                 and candidate not in taken
-                and candidate != value
+                and (candidate != value or len(value) == 1)
             ):
                 taken.append(candidate)
                 return candidate

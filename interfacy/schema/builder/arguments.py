@@ -17,6 +17,7 @@ from interfacy.introspection.annotations import (
     simplified_type_name,
 )
 from interfacy.models import unwrap_optional
+from interfacy.naming.abbreviations import NoAbbreviations
 from interfacy.naming.flag_strategy import FlagAllocationState
 from interfacy.schema.builder.argument_shapes import (
     configure_typed_state,
@@ -141,6 +142,7 @@ class ArgumentBuilder:
             declared_param=declared_param,
             flag_strategy=self.context.flag_strategy,
             abbreviation_gen=self.context.abbreviation_gen,
+            auto_short_flags=self.context.auto_short_flags,
         )
 
         spec = ParamSpec(
@@ -317,7 +319,11 @@ class ArgumentBuilder:
     ) -> list[Argument]:
         return ModelExpansionBuilder(
             flag_strategy=self.context.flag_strategy,
-            abbreviation_gen=self.context.abbreviation_gen,
+            abbreviation_gen=(
+                self.context.abbreviation_gen
+                if self.context.auto_short_flags
+                else NoAbbreviations()
+            ),
             nested_separator=getattr(self.context.flag_strategy, "nested_separator", "."),
             should_expand_model=self._model_predicate(settings),
             argument_factory=self.from_spec,

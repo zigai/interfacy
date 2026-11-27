@@ -68,6 +68,7 @@ def schema_build_context(
         type_parser=type_parser,
         flag_strategy=flag_strategy,
         abbreviation_gen=abbreviation_gen,
+        auto_short_flags=settings.auto_short_flags,
         include_inherited_methods=settings.include_inherited_methods,
         include_protected_methods=settings.include_protected_methods,
         include_private_methods=settings.include_private_methods,

@@ -127,3 +127,61 @@ def test_param_can_override_help_and_metavar() -> None:
 
     assert argument.help == "Output rendering format."
     assert argument.metavar == "FORMAT"
+
+
+@pytest.mark.parametrize("backend", ["argparse", "click"])
+def test_auto_short_flags_false_disables_generated_shorts_while_keeping_explicit(
+    backend: str,
+) -> None:
+    if backend == "click":
+        pytest.importorskip("click")
+
+    @params(
+        custom=Param(short="x"),
+        explicit=Param(flags=("-e", "--explicit")),
+        opted_in=Param(short=True),
+    )
+    def serve(
+        *,
+        host: str = "localhost",
+        port: int = 8080,
+        custom: str = "a",
+        explicit: str = "b",
+        opted_in: bool = False,
+    ) -> tuple[str, int, str, str, bool]:
+        return host, port, custom, explicit, opted_in
+
+    default_parser = Interfacy(backend=backend)
+    default_parser.add_command(serve)
+    default_flags = {
+        arg.name: arg.flags
+        for arg in default_parser.build_parser_schema().commands["serve"].arguments
+    }
+    assert default_flags["host"] == ("-h", "--host")
+    assert default_flags["port"] == ("-p", "--port")
+
+    parser = Interfacy(backend=backend, auto_short_flags=False)
+    parser.add_command(serve)
+    flags = {
+        arg.name: arg.flags for arg in parser.build_parser_schema().commands["serve"].arguments
+    }
+    assert flags["host"] == ("--host",)
+    assert flags["port"] == ("--port",)
+    assert flags["custom"] == ("-x", "--custom")
+    assert flags["explicit"] == ("-e", "--explicit")
+    assert flags["opted_in"] == ("-o", "--opted-in")
+
+    assert parser.invoke(args=["--host", "0.0.0.0", "-x", "v1", "-e", "v2", "-o"]) == (
+        "0.0.0.0",
+        8080,
+        "v1",
+        "v2",
+        True,
+    )
+
+    parser.apply_setup(auto_short_flags=True)
+    reenabled = {
+        arg.name: arg.flags for arg in parser.build_parser_schema().commands["serve"].arguments
+    }
+    assert reenabled["host"] == ("-h", "--host")
+    assert reenabled["port"] == ("-p", "--port")

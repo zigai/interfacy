@@ -44,6 +44,7 @@ class SchemaBuildContext:
     help_subcommand_sort_effective: list[HelpSubcommandSortRule]
     bool_negative_prefix: str | None
     help_flags: tuple[str, ...]
+    auto_short_flags: bool = True
 
 
 @dataclass

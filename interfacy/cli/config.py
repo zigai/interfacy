@@ -68,6 +68,7 @@ class InterfacyConfig:
         metadata={"section": "flags", "key": "style"},
     )
     translation_mode: TranslationMode | None = field(default=None, metadata={"section": "flags"})
+    auto_short_flags: bool = field(default=True, metadata={"section": "abbreviations"})
     abbreviation_gen: str | None = field(
         default=None,
         metadata={"section": "abbreviations", "key": "generator"},

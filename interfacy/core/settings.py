@@ -65,6 +65,7 @@ class CoreSettings:
     allow_args_from_file: bool = field(default=True, metadata=REQUIRED)
     allow_option_prefixes: bool = field(default=False, metadata=REQUIRED)
     flag_strategy: FlagStrategy | None = field(default=None, metadata=RESETTABLE)
+    auto_short_flags: bool = field(default=True, metadata=REQUIRED)
     abbreviation_gen: AbbreviationGenerator | None = field(default=None, metadata=RESETTABLE)
     abbreviation_max_generated_len: int = field(default=1, metadata=REQUIRED)
     abbreviation_scope: AbbreviationScope = field(default="top_level_options", metadata=REQUIRED)
@@ -96,6 +97,7 @@ class CoreSettings:
             "full_error_traceback",
             "allow_args_from_file",
             "allow_option_prefixes",
+            "auto_short_flags",
             "include_inherited_methods",
             "include_protected_methods",
             "include_private_methods",

@@ -42,7 +42,7 @@ def initial_argument_state(spec: ParamSpec) -> ArgumentBuildState:
         spec (ParamSpec): Normalized parameter description.
     """
     choices: tuple[Any, ...] | None = None
-    if spec.is_typed and (raw_choices := get_param_choices(spec, for_display=False)):
+    if spec.is_typed and (raw_choices := get_param_choices(spec)):
         choices = tuple(raw_choices)
 
     return ArgumentBuildState(
@@ -203,7 +203,7 @@ def configure_list_state(
     if element_type is not None:
         state.parsed_type = element_type
         if state.choices is None:
-            raw_choices = get_annotation_choices(element_type, for_display=False)
+            raw_choices = get_annotation_choices(element_type)
             if raw_choices:
                 state.choices = tuple(raw_choices)
 
