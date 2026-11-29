@@ -237,7 +237,10 @@ def _run_target(raw_args: list[str]) -> ExitCode:
         if target_args[:1] == ["--"]:
             target_args = target_args[1:]
 
-        runner = Interfacy(**build_runner_kwargs(settings))
+        runner = Interfacy(
+            **build_runner_kwargs(settings),
+            program_name=f"{parser.prog} {args.target}",
+        )
         configure_runner_from_module(runner, module)
     except InterfacyExit as e:
         return ExitCode(e.code)

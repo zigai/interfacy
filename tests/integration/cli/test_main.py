@@ -615,3 +615,20 @@ def test_main_config_can_load_plugins_before_module_hook(
     assert excinfo.value.code == ExitCode.SUCCESS
     captured = capsys.readouterr()
     assert "Config" in captured.out
+
+
+def test_main_target_usage_error_hint_names_the_target(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _write_module(tmp_path / "mod.py", "def hello(name: str) -> str:\n    return name\n")
+    monkeypatch.chdir(tmp_path)
+
+    with pytest.raises(SystemExit) as excinfo:
+        main(["mod.py:hello"])
+
+    assert excinfo.value.code == ExitCode.USAGE
+    err = capsys.readouterr().err
+    assert "usage: interfacy mod.py:hello" in err
+    assert "Run 'interfacy mod.py:hello --help' for usage." in err
