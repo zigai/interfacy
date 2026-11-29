@@ -1,3 +1,4 @@
+import typing
 from collections.abc import Callable
 from enum import Enum
 from typing import Literal
@@ -344,6 +345,33 @@ class TestPipedListInput:
 
         result = parser.invoke(args=[])
         assert result == [1, 2, 3]
+
+    @pytest.mark.parametrize("parser", ["argparse_req_pos", "click_req_pos"], indirect=True)
+    @pytest.mark.parametrize(
+        ("annotation", "expected"),
+        [
+            (list[str] | None, ["1", "2"]),
+            (list[int] | None, [1, 2]),
+            (typing.Optional[list[int]], [1, 2]),  # noqa: UP045
+            (typing.List, ["1", "2"]),  # noqa: UP006
+            (list, ["1", "2"]),
+        ],
+    )
+    def test_piped_list_splits_for_optional_and_bare_list_targets(
+        self,
+        parser: Interfacy,
+        pipe_stdin,
+        annotation: object,
+        expected: list[object],
+    ) -> None:
+        def collect(items=None):
+            return items
+
+        collect.__annotations__ = {"items": annotation}
+        parser.add_command(collect, pipe_targets="items")
+        pipe_stdin("1\n2")
+
+        assert parser.invoke(args=[]) == expected
 
     @pytest.mark.parametrize("parser", ["argparse_req_pos", "click_req_pos"], indirect=True)
     def test_piped_literal_list_rejects_invalid_values_before_execution(

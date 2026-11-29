@@ -1,11 +1,11 @@
-from typing import Any, get_args, get_origin
+from typing import Any, get_origin
 
 from objinspect import Parameter
 from strto import StrToTypeParser
 
 from interfacy.declarations.pipes import PipeTargets
 from interfacy.exceptions import ConfigurationError, PipeInputError
-from interfacy.introspection.annotations import is_list_or_list_alias
+from interfacy.introspection.annotations import list_element_type, optional_list_annotation
 
 
 def split_data(data: str, config: PipeTargets) -> list[str]:
@@ -66,7 +66,7 @@ def _is_empty_collection_from_argparse(value: Any, param_type: Any) -> bool:
     if not isinstance(value, (list, tuple, set)) or len(value) != 0:
         return False
 
-    if is_list_or_list_alias(param_type):
+    if optional_list_annotation(param_type) is not None:
         return True
 
     origin = get_origin(param_type)
@@ -77,7 +77,7 @@ def _is_empty_collection_from_argparse(value: Any, param_type: Any) -> bool:
 
 
 def parse_list(
-    parameter: Parameter,
+    element_type: Any,
     raw: str,
     delimiter: str | None,
     type_parser: StrToTypeParser,
@@ -86,7 +86,7 @@ def parse_list(
     Parse a delimited list value into typed elements when possible.
 
     Args:
-        parameter (Parameter): Parameter metadata describing element types.
+        element_type (Any): Type of each list element.
         raw (str): Raw string value to parse.
         delimiter (str | None): Delimiter for splitting list elements.
         type_parser (StrToTypeParser): Parser registry for converting elements.
@@ -95,17 +95,9 @@ def parse_list(
     if not values:
         return []
 
-    element_t: Any | None = None
-    if parameter.type is list:
-        element_t = str
-    else:
-        args = get_args(parameter.type)
-        if args:
-            element_t = args[0]
-
     try:
         # strto accepts runtime typing forms such as Literal despite its narrow type annotation.
-        parse_func = type_parser.get_parse_func(element_t)  # pyrefly: ignore [bad-argument-type]
+        parse_func = type_parser.get_parse_func(element_type)  # pyrefly: ignore [bad-argument-type]
     except (TypeError, ValueError, AttributeError):
         parse_func = None
 
@@ -130,11 +122,12 @@ def parse_value(
         delimiter (str | None): Delimiter for list parsing, when applicable.
         type_parser (StrToTypeParser): Parser registry for converting values.
     """
-    if parameter.is_typed and is_list_or_list_alias(parameter.type):
-        return parse_list(parameter, raw, delimiter, type_parser)
-
     if not parameter.is_typed:
         return raw
+
+    list_annotation = optional_list_annotation(parameter.type)
+    if list_annotation is not None:
+        return parse_list(list_element_type(list_annotation), raw, delimiter, type_parser)
 
     try:
         # strto accepts runtime typing forms such as unions despite its narrow type annotation.

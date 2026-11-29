@@ -64,6 +64,27 @@ def is_list_or_list_alias(t: Any) -> bool:
     return t_origin is list
 
 
+def optional_list_annotation(t: Any) -> Any | None:
+    """
+    Return the list annotation of `list[T]`, `list[T] | None`, or `Optional[list[T]]`.
+
+    Returns None for every other annotation.
+    """
+    if is_list_or_list_alias(t):
+        return t
+
+    optional_list = extract_optional_union_list(t)
+
+    return optional_list[0] if optional_list is not None else None
+
+
+def list_element_type(list_annotation: Any) -> Any:
+    """Return the element type of a list annotation; bare `list` and `List` hold `str`."""
+    args = type_args(list_annotation)
+
+    return args[0] if args else str
+
+
 def is_fixed_tuple(t: Any) -> bool:
     """
     Check if the type annotation is a fixed-length tuple (e.g., tuple[str, str]).
@@ -345,7 +366,9 @@ __all__ = [
     "get_fixed_tuple_info",
     "is_fixed_tuple",
     "is_list_or_list_alias",
+    "list_element_type",
     "normalize_basic_annotation",
+    "optional_list_annotation",
     "resolve_objinspect_annotations",
     "resolve_type_alias",
     "simplified_type_name",
