@@ -561,6 +561,7 @@ class SchemaRunner:
         args: dict[str, Any],
         positional: list[Any],
         keyword: dict[str, Any],
+        positional_names: frozenset[str],
     ) -> None:
         if name not in args:
             return
@@ -579,7 +580,7 @@ class SchemaRunner:
             case inspect.Parameter.VAR_KEYWORD:
                 if isinstance(val, Mapping):
                     for key in val:
-                        if key in keyword:
+                        if key in keyword or key in positional_names:
                             raise UsageError(f"multiple values for argument '{key}'")
 
                     keyword.update(val)
@@ -592,9 +593,21 @@ class SchemaRunner:
         """Build positional and keyword arguments from parsed CLI values."""
         positional_args: list[Any] = []
         keyword_args: dict[str, Any] = {}
+        positional_names = frozenset(
+            param.name
+            for param in callable_obj.params
+            if param.kind is inspect.Parameter.POSITIONAL_OR_KEYWORD
+        )
 
         for param in callable_obj.params:
-            self._append_call_arg(param.kind, param.name, args, positional_args, keyword_args)
+            self._append_call_arg(
+                param.kind,
+                param.name,
+                args,
+                positional_args,
+                keyword_args,
+                positional_names,
+            )
 
         return positional_args, keyword_args
 

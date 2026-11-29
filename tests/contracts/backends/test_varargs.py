@@ -26,6 +26,21 @@ def test_catch_all_kwargs_cannot_replace_named_option(backend: str) -> None:
 
 
 @pytest.mark.parametrize("backend", ["argparse", "click"])
+def test_catch_all_kwargs_cannot_replace_positional_parameter(backend: str) -> None:
+    executed: list[str] = []
+
+    def command(name: str, **extra: int) -> None:
+        executed.append(name)
+
+    parser = Interfacy(backend=backend)
+
+    with pytest.raises(UsageError, match="name"):
+        parser.invoke(command, args=["bob", "--extra", '{"name": 1}'])
+
+    assert executed == []
+
+
+@pytest.mark.parametrize("backend", ["argparse", "click"])
 def test_constructor_catch_all_mapping_is_unpacked(backend: str) -> None:
     class Tool:
         def __init__(self, **options: str) -> None:
