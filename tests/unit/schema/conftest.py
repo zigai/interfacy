@@ -137,16 +137,9 @@ class SchemaSource:
         obj_name: str | None,
         aliases: Iterable[str] | None,
         subcommand: str | None,
-        include_default: bool,
     ) -> PipeTargets | None:
         del obj_name, aliases
-        key = (canonical_name, subcommand)
-        if key in self._pipe_targets:
-            return self._pipe_targets[key]
-        if include_default:
-            return self.pipe_targets_default
-
-        return None
+        return self._pipe_targets.get((canonical_name, subcommand))
 
     def schema_context(self) -> SchemaBuildContext:
         return SchemaBuildContext(

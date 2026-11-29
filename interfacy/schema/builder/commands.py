@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from objinspect import Class, Function, Method
+from objinspect import Class, Function, Method, Parameter
 
 from interfacy.declarations.executable_flags import ExecutableFlag
 from interfacy.declarations.options import DEFAULT_COMMAND_OPTIONS, CommandOptions
@@ -19,6 +19,23 @@ from interfacy.schema.validation import (
     validate_executable_flags_against_tokens,
     validate_positional_order,
 )
+
+
+def pipe_config_for_parameters(
+    pipe_config: PipeTargets | None,
+    parameters: Sequence[Parameter],
+) -> PipeTargets | None:
+    """
+    Narrow a pipe configuration to the targets present in a parameter list.
+
+    Args:
+        pipe_config (PipeTargets | None): Pipe configuration to narrow.
+        parameters (Sequence[Parameter]): Parameters that may receive piped input.
+    """
+    if pipe_config is None:
+        return None
+
+    return pipe_config.restricted_to({param.name for param in parameters})
 
 
 def callable_params(function: Function | Method) -> dict[str, Param]:
@@ -86,14 +103,10 @@ class CommandBuilder:
         """
         resolved_settings = settings or base_build_settings(self.context)
         effective_pipe_config = pipe_config
-        if pipe_config is None and canonical_name is not None:
-            effective_pipe_config = self.context.pipe_target_resolver(
-                canonical_name=canonical_name,
-                obj_name=function.name,
-                aliases=aliases,
-                subcommand=None,
-                include_default=True,
-            )
+        if pipe_config is None:
+            effective_pipe_config = self.resolve_pipe_config(
+                canonical_name, function.name, aliases, None
+            ) or self.default_pipe_config(function.params)
 
         pipe_param_names = (
             effective_pipe_config.targeted_parameters() if effective_pipe_config else set()
@@ -180,7 +193,9 @@ class CommandBuilder:
                 descriptions=parse_docstring_args(method.cls.__doc__),
             )
 
-        method_pipe_config = self.resolve_pipe_config(canonical_name, method.name, aliases, None)
+        method_pipe_config = self.resolve_pipe_config(
+            canonical_name, method.name, aliases, None
+        ) or self.default_pipe_config(method.params)
         arguments = self.arguments.from_parameters(
             method.params,
             taken_flags,
@@ -243,8 +258,16 @@ class CommandBuilder:
             obj_name=obj_name,
             aliases=aliases,
             subcommand=subcommand,
-            include_default=False,
         )
+
+    def default_pipe_config(self, parameters: Sequence[Parameter]) -> PipeTargets | None:
+        """
+        Return the parser-wide pipe configuration narrowed to a parameter list.
+
+        Args:
+            parameters (Sequence[Parameter]): Parameters of one command level.
+        """
+        return pipe_config_for_parameters(self.context.pipe_targets_default, parameters)
 
     def validate_executable_flags(
         self,
@@ -268,4 +291,4 @@ class CommandBuilder:
         )
 
 
-__all__ = ["CommandBuilder", "callable_params", "resolve_cli_name"]
+__all__ = ["CommandBuilder", "callable_params", "pipe_config_for_parameters", "resolve_cli_name"]

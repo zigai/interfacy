@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Literal
 
@@ -38,6 +38,16 @@ class PipeTargets:
     def targeted_parameters(self) -> set[str]:
         """Return the set of configured target parameter names."""
         return set(self.targets)
+
+    def restricted_to(self, parameter_names: Collection[str]) -> PipeTargets | None:
+        """Return the configuration for the targets in `parameter_names`, or None if none are."""
+        targets = tuple(target for target in self.targets if target in parameter_names)
+        if not targets:
+            return None
+        if targets == self.targets:
+            return self
+
+        return replace(self, targets=targets)
 
 
 TargetsInput = PipeTargets | str | Sequence[str] | dict[str, Any]

@@ -6,7 +6,8 @@ from typing import Literal
 import pytest
 
 from interfacy import CommandGroup, Interfacy
-from interfacy.exceptions import PipeInputError
+from interfacy.exceptions import ConfigurationError, PipeInputError
+from interfacy.naming import DefaultFlagStrategy, NameMapping
 
 
 # We define dummy functions here to use as command targets
@@ -294,6 +295,136 @@ class TestPipeExecution:
         pipe_stdin("hello")
 
         assert parser.invoke(fn_single_arg, args=[]) == "hello"
+
+
+def fn_cat_text(text: str = "") -> str:
+    return f"cat:{text}"
+
+
+def fn_list_nothing() -> str:
+    return "listed"
+
+
+class SourceTool:
+    def __init__(self, src: str) -> None:
+        self.src = src
+
+    def show(self) -> str:
+        return f"show:{self.src}"
+
+    def run_it(self, text_val: str = "") -> str:
+        return f"run:{self.src}:{text_val}"
+
+
+class TestParserWidePipeTargets:
+    @pytest.mark.parametrize("backend", ["argparse", "click"])
+    @pytest.mark.parametrize("piped", [False, True])
+    def test_default_target_skips_commands_without_the_parameter(
+        self,
+        backend: str,
+        piped: bool,
+        pipe_stdin,
+        terminal_stdin: None,
+    ) -> None:
+        if piped:
+            pipe_stdin("piped")
+        parser = Interfacy(backend=backend, pipe_targets="text")
+        parser.add_command(fn_cat_text)
+        parser.add_command(fn_list_nothing)
+
+        assert parser.invoke(args=["fn-list-nothing"]) == "listed"
+
+        if piped:
+            pipe_stdin("piped")
+
+        assert parser.invoke(args=["fn-cat-text"]) == ("cat:piped" if piped else "cat:")
+
+    @pytest.mark.parametrize("backend", ["argparse", "click"])
+    def test_default_target_on_initializer_applies_to_every_method(
+        self,
+        backend: str,
+        pipe_stdin,
+    ) -> None:
+        parser = Interfacy(backend=backend, pipe_targets="src")
+        parser.add_command(SourceTool)
+
+        pipe_stdin("piped")
+        assert parser.invoke(args=["show"]) == "show:piped"
+        pipe_stdin("piped")
+        assert parser.invoke(args=["run-it", "--text-val", "t"]) == "run:piped:t"
+
+    @pytest.mark.parametrize("backend", ["argparse", "click"])
+    def test_default_target_without_any_command_is_configuration_error(
+        self,
+        backend: str,
+        terminal_stdin: None,
+    ) -> None:
+        parser = Interfacy(backend=backend, pipe_targets="txt")
+        parser.add_command(fn_cat_text)
+        parser.add_command(fn_list_nothing)
+
+        with pytest.raises(ConfigurationError, match="txt"):
+            parser.invoke(args=["fn-list-nothing"])
+
+    @pytest.mark.parametrize("backend", ["argparse", "click"])
+    def test_default_target_present_on_a_command_with_its_own_override(
+        self,
+        backend: str,
+        pipe_stdin,
+    ) -> None:
+        def text_and_other(text: str = "", other: str = "") -> tuple[str, str]:
+            return text, other
+
+        parser = Interfacy(backend=backend, pipe_targets="text")
+        parser.add_command(text_and_other, pipe_targets="other")
+        pipe_stdin("piped")
+
+        assert parser.invoke(args=[]) == ("", "piped")
+
+    @pytest.mark.parametrize("backend", ["argparse", "click"])
+    @pytest.mark.parametrize("subcommand", ["run-it", "run_it"])
+    def test_pipe_to_subcommand_accepts_cli_and_python_spelling(
+        self,
+        backend: str,
+        subcommand: str,
+        pipe_stdin,
+    ) -> None:
+        parser = Interfacy(backend=backend)
+        parser.add_command(SourceTool, name="tool")
+        parser.pipe_to("text_val", command="tool", subcommand=subcommand)
+        pipe_stdin("piped")
+
+        assert parser.invoke(args=["X", "run-it"]) == "run:X:piped"
+
+    @pytest.mark.parametrize("backend", ["argparse", "click"])
+    def test_default_target_on_unbound_method_initializer_counts_as_known(
+        self,
+        backend: str,
+        pipe_stdin,
+    ) -> None:
+        parser = Interfacy(backend=backend, pipe_targets="src")
+        parser.add_command(SourceTool.show)
+        parser.add_command(fn_list_nothing)
+        pipe_stdin("piped")
+
+        assert parser.invoke(args=["fn-list-nothing"]) == "listed"
+
+    @pytest.mark.parametrize("backend", ["argparse", "click"])
+    @pytest.mark.parametrize("subcommand", ["cmd-run_it", "run_it"])
+    def test_pipe_to_subcommand_with_non_idempotent_command_names(
+        self,
+        backend: str,
+        subcommand: str,
+        pipe_stdin,
+    ) -> None:
+        flag_strategy = DefaultFlagStrategy()
+        flag_strategy.command_translator = NameMapping(lambda name: f"cmd-{name}")
+        parser = Interfacy(backend=backend, flag_strategy=flag_strategy)
+        parser.add_command(SourceTool, name="tool")
+        parser.pipe_to("text_val", command="tool", subcommand=subcommand)
+        pipe_stdin("piped")
+
+        assert parser.invoke(args=["X", "cmd-run_it"]) == "run:X:piped"
 
 
 # --- Piped List Tests ---

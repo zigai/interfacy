@@ -544,7 +544,13 @@ class InterfacyCore:
             schema=schema,
             read_piped_input=self.pipes.read_input,
             resolve_pipe_targets=lambda command, subcommand: self.pipes.resolve(
-                command, subcommand=subcommand
+                command,
+                subcommand=subcommand,
+                parameter_names=command_parameters(
+                    command,
+                    subcommand,
+                    self.flag_strategy.command_translator,
+                ).keys(),
             ),
             parameters_for=lambda command, subcommand: command_parameters(
                 command,

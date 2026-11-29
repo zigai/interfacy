@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import sys
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -56,7 +56,14 @@ class PipeState:
         command: Command,
         *,
         subcommand: str | None = None,
+        parameter_names: Collection[str],
     ) -> PipeTargets | None:
+        """
+        Return the pipe configuration of one command level.
+
+        Overrides and command configurations apply as declared. The parser-wide default
+        applies only to the targets among the level's `parameter_names`.
+        """
         raw_names = (
             command.canonical_name,
             command.cli_name,
@@ -72,7 +79,10 @@ class PipeState:
         if subcommand in (None, "__init__") and command.pipe_targets is not None:
             return command.pipe_targets
 
-        return self.default_targets
+        if self.default_targets is None:
+            return None
+
+        return self.default_targets.restricted_to(parameter_names)
 
     def resolve_by_names(
         self,
@@ -81,7 +91,6 @@ class PipeState:
         obj_name: str | None,
         aliases: tuple[str, ...] = (),
         subcommand: str | None = None,
-        include_default: bool = True,
     ) -> PipeTargets | None:
         names: list[str] = [canonical_name]
         for name in (obj_name, *aliases):
@@ -93,7 +102,7 @@ class PipeState:
             if target is not None:
                 return target
 
-        return self.default_targets if include_default else None
+        return None
 
     def read_input(self) -> str | None:
         if self._input_buffer is _PIPE_UNSET:
@@ -116,27 +125,27 @@ class PipeState:
         self._overrides = dict(snapshot.overrides)
         self._input_buffer = snapshot.input_buffer
 
+    def _subcommand_spellings(self, subcommand: str | None) -> tuple[str | None, ...]:
+        # Overrides keep the spelling they were configured with, so a lookup by either the
+        # Python method name or its CLI name matches both without translating twice.
+        if subcommand in (None, "__init__"):
+            return (subcommand,)
+
+        python_name = self._command_names.reverse(subcommand)
+
+        return tuple(
+            dict.fromkeys((subcommand, python_name, self._command_names.compute(python_name)))
+        )
+
     def _override_keys(
         self,
         names: list[str],
         subcommand: str | None,
-    ) -> Iterable[tuple[str | None, str | None]]:
-        subcommands: list[str | None] = [subcommand]
-        if subcommand is not None:
-            reverse = self._command_names.reverse(subcommand)
-            if reverse != subcommand:
-                subcommands.append(reverse)
-
+    ) -> Iterable[tuple[str, str | None]]:
+        spellings = self._subcommand_spellings(subcommand)
         for name in names:
-            for candidate in subcommands:
-                yield name, candidate
-
-        yield None, subcommand
-
-        if len(subcommands) > 1:
-            yield None, subcommands[1]
-
-        yield None, None
+            for spelling in spellings:
+                yield name, spelling
 
 
 __all__ = ["PipeState", "PipeStateSnapshot"]

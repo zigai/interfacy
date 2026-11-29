@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -8,7 +8,7 @@ from objinspect import Class, Function, Method
 
 from interfacy.declarations.groups import CommandGroup
 from interfacy.declarations.options import DEFAULT_COMMAND_OPTIONS, CommandOptions
-from interfacy.exceptions import InvalidCommandError
+from interfacy.exceptions import ConfigurationError, InvalidCommandError
 from interfacy.introspection.annotations import resolve_objinspect_annotations
 from interfacy.schema.builder.arguments import ArgumentBuilder
 from interfacy.schema.builder.classes import ClassCommandBuilder
@@ -66,6 +66,8 @@ class ParserSchemaBuilder:
             else:
                 commands[canonical_name] = self._rebuild_registered_command(command)
 
+        self._validate_default_pipe_targets(commands)
+
         return ParserSchema(
             raw_description=self.context.description,
             raw_epilog=self.context.epilog,
@@ -108,6 +110,35 @@ class ParserSchemaBuilder:
         validate_schema_executable_flags(schema, help_flags=self.context.help_flags)
 
         return schema
+
+    def _validate_default_pipe_targets(self, commands: dict[str, Command]) -> None:
+        default = self.context.pipe_targets_default
+        if default is None:
+            return
+
+        built = [command for command in commands.values() if command.command_type != "deferred"]
+        missing = set(default.targets) - _argument_parameter_names(built)
+        for canonical_name, registered in self.context.commands.items():
+            if not missing:
+                return
+            if commands[canonical_name].command_type != "deferred":
+                continue
+            if registered.deferred is not None:
+                # A command that is not imported yet may take the remaining targets.
+                return
+
+            names = _parameter_names(registered.obj)
+            if names is None:
+                names = _argument_parameter_names([self._rebuild_registered_command(registered)])
+
+            missing -= names
+
+        for target in default.targets:
+            if target in missing:
+                raise ConfigurationError(
+                    f"Pipe target references unknown parameter '{target}'; "
+                    "no registered command has it"
+                )
 
     def build_command_spec_for(
         self,
@@ -193,6 +224,36 @@ class ParserSchemaBuilder:
             aliases=command.aliases,
             options=options,
         )
+
+
+def _argument_parameter_names(commands: Iterable[Command]) -> set[str]:
+    names: set[str] = set()
+    for command in commands:
+        for argument in (*command.initializer, *command.arguments):
+            names.add(argument.is_expanded_from or argument.name)
+
+        names |= _argument_parameter_names((command.subcommands or {}).values())
+
+    return names
+
+
+def _parameter_names(obj: Any) -> set[str] | None:
+    if isinstance(obj, Method):
+        names = {param.name for param in obj.params}
+        init = None if hasattr(obj.func, "__self__") else Class(obj.cls).init_method
+        if init is not None:
+            names |= {param.name for param in init.params}
+
+        return names
+
+    if isinstance(obj, Function):
+        return {param.name for param in obj.params}
+    if not isinstance(obj, Class):
+        return None
+
+    callables = [obj.init_method, *obj.methods] if obj.init_method else obj.methods
+
+    return {param.name for method in callables for param in method.params}
 
 
 def _deferred_entry(command: Command) -> Command:

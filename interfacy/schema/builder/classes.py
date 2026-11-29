@@ -1,20 +1,22 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from objinspect import Class, Parameter, inspect
+from objinspect import Class, inspect
 
 from interfacy.declarations.groups import CommandEntry
 from interfacy.declarations.options import DEFAULT_COMMAND_OPTIONS, CommandOptions
 from interfacy.declarations.params import Param, get_params, merge_params
-from interfacy.declarations.pipes import PipeTargets
 from interfacy.exceptions import ConfigurationError, DuplicateCommandError
 from interfacy.introspection.annotations import resolve_objinspect_annotations
 from interfacy.models import parse_docstring_args
 from interfacy.schema.builder.arguments import ArgumentBuilder
-from interfacy.schema.builder.commands import CommandBuilder, resolve_cli_name
+from interfacy.schema.builder.commands import (
+    CommandBuilder,
+    pipe_config_for_parameters,
+    resolve_cli_name,
+)
 from interfacy.schema.builder.context import EffectiveCommandSettings, SchemaBuildContext
 from interfacy.schema.builder.settings import attach_command_build_settings, base_build_settings
 from interfacy.schema.nodes import Argument, Command
@@ -35,35 +37,6 @@ def class_params(class_info: Class) -> dict[str, Param]:
     )
 
     return merge_params(class_settings, init_settings)
-
-
-def pipe_config_for_parameters(
-    pipe_config: PipeTargets | None,
-    parameters: Sequence[Parameter],
-) -> PipeTargets | None:
-    """
-    Narrow a pipe configuration to the targets present in a parameter list.
-
-    Args:
-        pipe_config (PipeTargets | None): Pipe configuration to narrow.
-        parameters (Sequence[Parameter]): Parameters that may receive piped input.
-    """
-    if pipe_config is None:
-        return None
-
-    param_names = {param.name for param in parameters}
-    targets = tuple(target for target in pipe_config.targets if target in param_names)
-    if not targets:
-        return None
-    if targets == pipe_config.targets:
-        return pipe_config
-
-    return PipeTargets(
-        targets=targets,
-        delimiter=pipe_config.delimiter,
-        priority=pipe_config.priority,
-        allow_partial=pipe_config.allow_partial,
-    )
 
 
 @dataclass
@@ -100,9 +73,11 @@ class ClassCommandBuilder:
         class_pipe_config = self.commands.resolve_pipe_config(
             canonical_name, cls.name, aliases, None
         )
+        init_params = cls.get_method("__init__").params if cls.has_init else []
         init_pipe_config = (
             self.commands.resolve_pipe_config(canonical_name, cls.name, aliases, "__init__")
             or class_pipe_config
+            or self.commands.default_pipe_config(init_params)
         )
         effective_params = merge_params(
             class_params(cls),
@@ -111,7 +86,7 @@ class ClassCommandBuilder:
 
         if cls.has_init and not cls.is_initialized:
             initializer = self.arguments.from_parameters(
-                cls.get_method("__init__").params,
+                init_params,
                 self._initializer_taken_flags(),
                 init_pipe_config.targeted_parameters() if init_pipe_config else set(),
                 settings=resolved_settings,
@@ -279,7 +254,9 @@ class ClassCommandBuilder:
         init_params = (
             cls.get_method("__init__").params if cls.has_init and not cls.is_initialized else []
         )
-        init_pipe_config = pipe_config_for_parameters(entry.pipe_targets, init_params)
+        init_pipe_config = pipe_config_for_parameters(
+            entry.pipe_targets, init_params
+        ) or self.commands.default_pipe_config(init_params)
         effective_params = merge_params(
             class_params(cls),
             options.params,
@@ -399,4 +376,4 @@ class ClassCommandBuilder:
         return cls
 
 
-__all__ = ["ClassCommandBuilder", "class_params", "pipe_config_for_parameters"]
+__all__ = ["ClassCommandBuilder", "class_params"]
