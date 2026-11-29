@@ -235,7 +235,11 @@ def _import_symbol(value: str) -> Any:
         )
 
     module_name, symbol_name = value.split(":", 1)
-    module = import_module(module_name)
+    try:
+        module = import_module(module_name)
+    except ImportError as e:
+        raise ConfigurationError(f"Cannot import config module '{module_name}': {e}") from e
+
     try:
         return getattr(module, symbol_name)
     except AttributeError as e:

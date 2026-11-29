@@ -648,3 +648,18 @@ def test_main_target_usage_error_hint_names_the_target(
     err = capsys.readouterr().err
     assert "usage: interfacy mod.py:hello" in err
     assert "Run 'interfacy mod.py:hello --help' for usage." in err
+
+
+def test_main_unimportable_config_plugin_is_configuration_error(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    config_path = tmp_path / "config.toml"
+    config_path.write_text(
+        '[plugins]\nenabled = ["missing_plugin_module:Plugin"]\n', encoding="utf-8"
+    )
+    monkeypatch.setenv("INTERFACY_CONFIG", str(config_path))
+
+    assert main(["app.py:hello"]) == ExitCode.CONFIGURATION
+    assert "missing_plugin_module" in capsys.readouterr().err
