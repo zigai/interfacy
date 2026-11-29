@@ -138,22 +138,62 @@ class SchemaHelpRenderer:
         *,
         command: Command | None = None,
         stream: TextIO | None = None,
+        concise: bool = False,
     ) -> str:
-        """Render only usage from the same schema and layout used for help."""
-        with self._render_scope():
-            if command is None and len(schema.commands) == 1:
-                command = next(iter(schema.commands.values()))
+        """
+        Render only usage from the same schema and layout used for help.
 
-            if command is None:
+        Args:
+            schema (ParserSchema): Parser schema to render.
+            prog (str): Program name or invocation prefix.
+            command (Command | None): Command to render instead of the schema root.
+            stream (TextIO | None): Stream that decides whether usage is styled.
+            concise (bool): Collapse optional flags into ``[OPTIONS]`` even when the layout
+                lists each one.
+        """
+        if command is None and len(schema.commands) == 1:
+            command = next(iter(schema.commands.values()))
+
+        if command is None:
+            with self._render_scope():
                 return self._build_parser_usage(schema, prog, stream=stream)
 
+        return self.render_command_usage(
+            command,
+            prog,
+            parser_executable_flags=schema.executable_flags if command.parent_path == () else None,
+            stream=stream,
+            concise=concise,
+        )
+
+    def render_command_usage(
+        self,
+        command: Command,
+        prog: str,
+        *,
+        parser_executable_flags: list[ExecutableFlag] | None = None,
+        stream: TextIO | None = None,
+        concise: bool = False,
+    ) -> str:
+        """
+        Render only usage for one command schema.
+
+        Args:
+            command (Command): Command schema to render.
+            prog (str): Program name or invocation prefix.
+            parser_executable_flags (list[ExecutableFlag] | None): Parser-level flags shown
+                with the command's own options.
+            stream (TextIO | None): Stream that decides whether usage is styled.
+            concise (bool): Collapse optional flags into ``[OPTIONS]`` even when the layout
+                lists each one.
+        """
+        with self._render_scope():
             return self._build_usage(
                 command,
                 prog,
-                parser_executable_flags=schema.executable_flags
-                if command.parent_path == ()
-                else None,
+                parser_executable_flags=parser_executable_flags,
                 stream=stream,
+                concise=concise,
             )
 
     def render_parser_help(self, schema: ParserSchema, prog: str) -> str:
@@ -468,6 +508,7 @@ class SchemaHelpRenderer:
         *,
         parser_executable_flags: list[ExecutableFlag] | None = None,
         stream: TextIO | None = None,
+        concise: bool = False,
     ) -> str:
         all_args = command.initializer + command.arguments
         positionals = [a for a in all_args if a.kind == ArgumentKind.POSITIONAL]
@@ -477,16 +518,17 @@ class SchemaHelpRenderer:
             parser_executable_flags=parser_executable_flags,
             rules=command.help_option_sort_effective,
         )
-        compact_options_usage = self.layout.compact_options_usage
-
         usage_prefix = self._get_usage_prefix(stream=stream)
+        help_arg = self._get_help_argument()
 
         parts: list[str] = [self._style_usage_text(self._normalize_prog(prog), stream=stream)]
-        if compact_options_usage:
-            parts.append("[OPTIONS]")
+        if self.layout.compact_options_usage or concise:
+            has_optional = help_arg is not None or any(not arg.required for arg in options)
+            if has_optional or not concise:
+                parts.append("[OPTIONS]")
+
             parts.extend(self._usage_token_for_option(arg) for arg in options if arg.required)
         else:
-            help_arg = self._get_help_argument()
             if help_arg is not None:
                 parts.append(self._usage_token_for_option(help_arg))
 

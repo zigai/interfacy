@@ -53,12 +53,12 @@ def test_manual_parser_help_prints_help_and_exits_zero(
     [
         (
             ["qa"],
-            "usage: deploy [--help] ENVIRONMENT {status} ...",
+            "usage: deploy [OPTIONS] ENVIRONMENT {status}",
             "error: invalid choice for 'ENVIRONMENT'",
         ),
         (
             ["staging", "status", "--count", "x"],
-            "usage: deploy ENVIRONMENT status [--help] [--count COUNT]",
+            "usage: deploy ENVIRONMENT status [OPTIONS]",
             "error: '--count' requires an integer",
         ),
     ],
@@ -106,8 +106,58 @@ def test_manual_parser_without_sys_exit_raises_usage_error_from_subcommand(
 
     assert str(excinfo.value) == "'--count' requires an integer"
     assert excinfo.value.diagnostic.kind == "invalid_type"
-    assert excinfo.value.usage == "usage: deploy ENVIRONMENT status [--help] [--count COUNT]\n"
+    assert excinfo.value.usage == "usage: deploy ENVIRONMENT status [OPTIONS]\n"
     assert capsys.readouterr().err == ""
+
+
+def build_parser_with_many_flags(*, sys_exit_enabled: bool = True) -> ArgumentParser:
+    parser = ArgumentParser(prog="manual", sys_exit_enabled=sys_exit_enabled)
+    for index in range(12):
+        parser.add_argument(f"--flag-{index}", action="store_true")
+
+    parser.add_argument("--level", type=int)
+    parser.add_argument("--name", required=True)
+    parser.add_argument("target")
+
+    return parser
+
+
+@pytest.mark.parametrize(
+    ("args", "kind"),
+    [
+        (["x"], "missing_argument"),
+        (["x", "--name", "n", "--level", "bad"], "invalid_type"),
+        (["x", "--name", "n", "y"], "unexpected_argument"),
+    ],
+)
+def test_manual_parser_usage_error_collapses_optional_flags(
+    capsys: pytest.CaptureFixture[str],
+    args: list[str],
+    kind: str,
+) -> None:
+    usage = "usage: manual [OPTIONS] --name <string> TARGET\n"
+
+    with pytest.raises(UsageError) as failure:
+        build_parser_with_many_flags(sys_exit_enabled=False).parse_args(args)
+
+    assert failure.value.diagnostic.kind == kind
+    assert failure.value.usage == usage
+
+    with pytest.raises(SystemExit) as exit_info:
+        build_parser_with_many_flags().parse_args(args)
+
+    assert exit_info.value.code == 2
+    assert f"\n\n{usage}\n" in capsys.readouterr().err
+
+
+def test_manual_parser_usage_omits_options_placeholder_without_optional_flags() -> None:
+    parser = ArgumentParser(prog="manual", add_help=False, sys_exit_enabled=False)
+    parser.add_argument("target")
+
+    with pytest.raises(UsageError) as failure:
+        parser.parse_args([])
+
+    assert failure.value.usage == "usage: manual TARGET\n"
 
 
 def test_manual_parser_inherits_diagnostic_layout_without_disabled_help_hint(capsys):

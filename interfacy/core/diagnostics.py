@@ -82,6 +82,7 @@ def render_diagnostic(
             program,
             command=command_for_path(schema, diagnostic.command_path),
             stream=sys.stderr,
+            concise=True,
         )
     content = build_diagnostic_content(
         diagnostic,

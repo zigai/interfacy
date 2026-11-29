@@ -1,6 +1,6 @@
 import io
 import sys
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 from stdl.st import TextStyle
@@ -8,7 +8,13 @@ from stdl.st import TextStyle
 from interfacy import Interfacy, Param
 from interfacy.declarations.groups import CommandGroup
 from interfacy.exceptions import UsageError
-from interfacy.help import DiagnosticResult, InterfacyLayout, StandardLayout
+from interfacy.help import (
+    ArgparseLayout,
+    ClapLayout,
+    DiagnosticResult,
+    InterfacyLayout,
+    StandardLayout,
+)
 from interfacy.help.colors import InterfacyColors
 from interfacy.naming import DefaultFlagStrategy
 from interfacy.plugins import InterfacyPlugin
@@ -215,7 +221,7 @@ def test_unknown_option_suggestions_exclude_positional_names(backend, option, su
 
 @pytest.mark.parametrize("backend", ["argparse", "click"])
 def test_diagnostic_usage_reuses_the_configured_help_layout(backend, capsys, script_invocation):
-    def command(*, workers: int = 1) -> None:
+    def command(*, workers: int, verbose: bool = False) -> None:
         pytest.fail("Rejected input must not execute")
 
     parser = Interfacy(backend=backend, help_layout=StandardLayout(usage_prefix="Usage: "))
@@ -227,7 +233,7 @@ def test_diagnostic_usage_reuses_the_configured_help_layout(backend, capsys, scr
     assert failure.value.code == 2
     assert captured.out == ""
     assert (
-        "\n\nUsage: tool [--help] [--workers <int>]\n\nRun 'tool --help' for usage.\n"
+        "\n\nUsage: tool [OPTIONS] --workers <int>\n\nRun 'tool --help' for usage.\n"
         in captured.err
     )
 
@@ -359,11 +365,18 @@ def test_diagnostic_strips_terminal_control_sequences_from_plugin_output(
 
 
 @pytest.mark.parametrize("backend", ["argparse", "click"])
-@pytest.mark.parametrize(("args", "stream"), [(["--help"], "out"), ([], "err")])
+@pytest.mark.parametrize(
+    ("args", "stream", "usage"),
+    [
+        (["--help"], "out", "usage: tool sub [--help] NAME"),
+        ([], "err", "usage: tool sub [OPTIONS] NAME"),
+    ],
+)
 def test_program_name_appears_in_usage_and_help_hint(
     backend: str,
     args: list[str],
     stream: str,
+    usage: str,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     def hello(name: str) -> str:
@@ -373,7 +386,104 @@ def test_program_name_appears_in_usage_and_help_hint(
         Interfacy(backend=backend, program_name="tool sub").run(hello, args=args)
 
     output = getattr(capsys.readouterr(), stream)
-    assert "usage: tool sub [--help] NAME" in output
+    assert usage in output
 
     if stream == "err":
         assert "Run 'tool sub --help' for usage." in output
+
+
+_MANY_OPTIONAL_FLAGS = (
+    "--help",
+    "--alpha",
+    "--bravo",
+    "--charlie",
+    "--delta",
+    "--echo",
+    "--foxtrot",
+    "--golf",
+    "--hotel",
+    "--india",
+    "--juliet",
+    "--kilo",
+    "--lima",
+)
+
+
+def _publish_with_many_flags(
+    target: str,
+    token: str,
+    *,
+    mode: Literal["fast", "safe"] = "fast",
+    retries: int = 3,
+    alpha: bool = False,
+    bravo: bool = False,
+    charlie: bool = False,
+    delta: bool = False,
+    echo: bool = False,
+    foxtrot: bool = False,
+    golf: bool = False,
+    hotel: bool = False,
+    india: bool = False,
+    juliet: bool = False,
+    kilo: bool = False,
+    lima: bool = False,
+) -> None:
+    pytest.fail("Rejected input must not execute")
+
+
+@pytest.mark.parametrize("backend", ["argparse", "click"])
+@pytest.mark.parametrize(
+    ("layout", "usage"),
+    [
+        (StandardLayout, "usage: tool [OPTIONS] TARGET TOKEN"),
+        (ArgparseLayout, "usage: tool [OPTIONS] TARGET TOKEN"),
+        (ClapLayout, "Usage: tool [OPTIONS] <TARGET> <TOKEN>"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("args", "kind"),
+    [
+        ([], "missing_argument"),
+        (["x", "t", "--retries", "bad"], "invalid_type"),
+        (["x", "t", "--mode", "slow"], "invalid_choice"),
+        (["x", "t", "extra"], "unexpected_argument"),
+    ],
+)
+def test_parse_error_usage_collapses_optional_flags(
+    backend, layout, usage, args, kind, capsys, script_invocation
+):
+    with pytest.raises(UsageError) as failure:
+        Interfacy(backend=backend, help_layout=layout()).invoke(_publish_with_many_flags, args=args)
+
+    assert failure.value.diagnostic.kind == kind
+    assert failure.value.usage.rstrip("\n") == usage
+
+    with pytest.raises(SystemExit) as exit_info:
+        Interfacy(backend=backend, help_layout=layout()).run(_publish_with_many_flags, args=args)
+
+    captured = capsys.readouterr()
+    assert exit_info.value.code == 2
+    assert f"\n\n{usage}\n\nRun 'tool --help' for usage.\n" in captured.err
+
+
+@pytest.mark.parametrize("backend", ["argparse", "click"])
+@pytest.mark.parametrize("layout", [StandardLayout, ArgparseLayout])
+def test_help_usage_still_lists_every_optional_flag(backend, layout, capsys, script_invocation):
+    with pytest.raises(SystemExit):
+        Interfacy(backend=backend, help_layout=layout()).run(
+            _publish_with_many_flags, args=["--help"]
+        )
+
+    usage = capsys.readouterr().out.split("\n\n", 1)[0]
+    assert "[OPTIONS]" not in usage
+    assert all(f"[{flag}]" in usage for flag in _MANY_OPTIONAL_FLAGS)
+
+
+@pytest.mark.parametrize("backend", ["argparse", "click"])
+def test_compact_layout_help_usage_is_unchanged(backend, capsys, script_invocation):
+    with pytest.raises(SystemExit):
+        Interfacy(backend=backend, help_layout=ClapLayout()).run(
+            _publish_with_many_flags, args=["--help"]
+        )
+
+    assert capsys.readouterr().out.startswith("Usage: tool [OPTIONS] <TARGET> <TOKEN>\n")

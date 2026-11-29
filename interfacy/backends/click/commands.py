@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 from collections.abc import Sequence
 from typing import Any
 
@@ -177,17 +178,7 @@ class HelpMixin:
                 program=ctx.command_path,
             )
 
-        layout = self.interfacy_help_layout or StandardLayout()
-        help_option = self.get_help_option(ctx)
-        help_argument = (
-            self._argument_from_click_parameter(help_option) if help_option is not None else None
-        )
-        renderer = SchemaHelpRenderer(
-            layout,
-            terminal_width=ctx.terminal_width,
-            help_argument=help_argument,
-            final_renderer=self.interfacy_help_renderer,
-        )
+        renderer = self._schema_renderer(ctx)
         schema = self.interfacy_parser_schema
         if schema is not None:
             return renderer.render_parser_help(schema, ctx.command_path)
@@ -195,6 +186,34 @@ class HelpMixin:
         command = self.interfacy_schema or self._build_implicit_schema_command(ctx)
 
         return renderer.render_command_help(command, ctx.command_path)
+
+    def get_usage(self, ctx: click.Context) -> str:
+        """Render concise usage that collapses optional flags into ``[OPTIONS]``."""
+        renderer = self._schema_renderer(ctx)
+        schema = self.interfacy_parser_schema
+        if schema is not None:
+            return renderer.render_usage(schema, ctx.command_path, stream=sys.stderr, concise=True)
+
+        command = self.interfacy_schema or self._build_implicit_schema_command(ctx)
+
+        return renderer.render_command_usage(
+            command, ctx.command_path, stream=sys.stderr, concise=True
+        )
+
+    def _schema_renderer(self, ctx: click.Context) -> SchemaHelpRenderer:
+        if not isinstance(self, click.Command):
+            raise TypeError("HelpMixin must be combined with click.Command")
+
+        help_option = self.get_help_option(ctx)
+        help_argument = (
+            self._argument_from_click_parameter(help_option) if help_option is not None else None
+        )
+        return SchemaHelpRenderer(
+            self.interfacy_help_layout or StandardLayout(),
+            terminal_width=ctx.terminal_width,
+            help_argument=help_argument,
+            final_renderer=self.interfacy_help_renderer,
+        )
 
     def _build_implicit_schema_command(self, ctx: click.Context) -> Command:
         if not isinstance(self, click.Command):

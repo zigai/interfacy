@@ -470,6 +470,22 @@ class ArgumentParser(argparse.ArgumentParser):
             return renderer.render_command_help(self._schema_command, self.prog)
         return renderer.render_command_help(self._build_implicit_schema_command(), self.prog)
 
+    def format_usage(self) -> str:
+        """Render concise usage that collapses optional flags into ``[OPTIONS]``."""
+        renderer = SchemaHelpRenderer(
+            self._interfacy_help_layout,
+            help_argument=self._get_help_argument_for_schema(),
+        )
+        if self._schema is not None:
+            usage = renderer.render_usage(self._schema, self.prog, stream=sys.stderr, concise=True)
+        else:
+            command = self._schema_command or self._build_implicit_schema_command()
+            usage = renderer.render_command_usage(
+                command, self.prog, stream=sys.stderr, concise=True
+            )
+
+        return usage + "\n"
+
     def set_help_pipeline(
         self,
         pipeline: HelpPipeline,
