@@ -22,13 +22,24 @@ class ExecutableFlag:
         self.flags = _normalize_flag_tuple(self.flags)
         if not callable(self.handler):
             raise ConfigurationError("ExecutableFlag.handler must be callable")
+
         if not isinstance(self.help, str):
             raise ConfigurationError("ExecutableFlag.help must be a string")
+
         if not isinstance(self.display_result, bool):
             raise ConfigurationError("ExecutableFlag.display_result must be a bool")
+
         if not isinstance(self.exit_code, int):
             raise ConfigurationError("ExecutableFlag.exit_code must be an int")
-        if inspect.signature(self.handler).parameters:
+
+        try:
+            signature = inspect.signature(self.handler)
+        except (TypeError, ValueError) as e:
+            raise ConfigurationError(
+                f"ExecutableFlag.handler signature cannot be inspected: {e}"
+            ) from e
+
+        if signature.parameters:
             raise ConfigurationError("ExecutableFlag.handler must accept zero arguments")
 
 

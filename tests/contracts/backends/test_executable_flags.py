@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from interfacy import CommandGroup, ExecutableFlag, Interfacy
-from interfacy.exceptions import ReservedFlagError
+from interfacy.exceptions import ConfigurationError, ReservedFlagError
 from tests.fixtures.commands import greet, pow
 
 
@@ -107,6 +107,11 @@ def test_executable_flag_collision_with_generated_option_is_rejected(parser) -> 
 
     with pytest.raises(ReservedFlagError):
         parser.build_parser()
+
+
+def test_handler_without_inspectable_signature_is_configuration_error() -> None:
+    with pytest.raises(ConfigurationError, match="signature"):
+        ExecutableFlag("--show", dict)
 
 
 def test_root_executable_flag_cannot_reuse_native_help() -> None:
