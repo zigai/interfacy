@@ -191,6 +191,7 @@ class CommandBuilder:
                     get_params(init.func),
                 ),
                 descriptions=parse_docstring_args(method.cls.__doc__),
+                reserved_ahead=self.arguments.claimed_flag_keys(method.params, method_params),
             )
 
         method_pipe_config = self.resolve_pipe_config(

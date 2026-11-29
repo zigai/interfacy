@@ -185,3 +185,46 @@ def test_auto_short_flags_false_disables_generated_shorts_while_keeping_explicit
     }
     assert reenabled["host"] == ("-h", "--host")
     assert reenabled["port"] == ("-p", "--port")
+
+
+def fn_name_then_n(name: str = "d", n: int = 0) -> str:
+    return f"{name} {n}"
+
+
+class NameInitializer:
+    def __init__(self, name: str = "d") -> None:
+        self.name = name
+
+    def count(self, n: int = 0) -> str:
+        return f"{self.name} {n}"
+
+
+@pytest.mark.parametrize("command", [fn_name_then_n, NameInitializer.count])
+def test_generated_short_flag_leaves_later_single_letter_parameter_its_name(
+    command: Callable[..., str],
+) -> None:
+    parser = Interfacy(print_result=False, sys_exit_enabled=False)
+
+    assert parser.run(command, args=["-n", "3", "--name", "x"]) == "x 3"
+
+
+def fn_first_then_n(first: str = "", n: int = 0) -> tuple[str, int]:
+    return first, n
+
+
+def test_explicit_flag_may_use_the_name_of_a_later_parameter_with_other_flags() -> None:
+    parser = Interfacy()
+    parser.add_command(
+        fn_first_then_n,
+        params={"first": Param(flags=("--n",)), "n": Param(flags=("--count",))},
+    )
+
+    assert parser.invoke(args=["--n", "a", "--count", "3"]) == ("a", 3)
+
+
+def test_explicit_flag_colliding_with_a_later_parameter_flag_is_rejected() -> None:
+    parser = Interfacy()
+    parser.add_command(fn_first_then_n, params={"first": Param(flags=("--n",))})
+
+    with pytest.raises(ReservedFlagError, match="'n'"):
+        parser.build_parser_schema()

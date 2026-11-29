@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 from objinspect import Parameter
 
 from interfacy.declarations.params import Param
 from interfacy.exceptions import ConfigurationError, ReservedFlagError
-from interfacy.naming.abbreviations import NoAbbreviations
+from interfacy.naming.abbreviations import AbbreviationGenerator, NoAbbreviations
 from interfacy.naming.flag_strategy import (
     FlagAllocationState,
     get_arg_flags_for_parameter,
@@ -132,6 +133,56 @@ def flags_from_declared_param(
     return flags
 
 
+class AvoidingAbbreviations(AbbreviationGenerator):
+    """
+    Generate abbreviations that avoid keys claimed by parameters built later.
+
+    Args:
+        inner (AbbreviationGenerator): Generator producing the candidates.
+        avoided (Sequence[str]): Flag keys generated abbreviations must not take.
+    """
+
+    def __init__(self, inner: AbbreviationGenerator, avoided: Sequence[str]) -> None:
+        self.inner = inner
+        self.avoided = tuple(avoided)
+
+    def generate(self, value: str, taken: list[str]) -> str | None:
+        """
+        Return an abbreviation free in both `taken` and the avoided keys.
+
+        Args:
+            value (str): Source value to abbreviate.
+            taken (list[str]): Already-reserved abbreviations. Modified in-place.
+        """
+        short = self.inner.generate(value, [*taken, *self.avoided])
+        if short is not None and short not in taken:
+            taken.append(short)
+
+        return short
+
+
+def declared_flag_keys(translated_name: str, declared_param: Param | None) -> tuple[str, ...]:
+    """
+    Return the flag keys a parameter reserves regardless of abbreviation generation.
+
+    Args:
+        translated_name (str): CLI-translated parameter name.
+        declared_param (Param | None): Param declared for the parameter.
+    """
+    if declared_param is None or declared_param.kind == "positional":
+        return (translated_name,)
+    if declared_param.kind != "option" and not declared_param.has_flag_overrides:
+        return (translated_name,)
+    if declared_param.flags is not None:
+        return tuple(flag_token_key(flag) for flag in declared_param.flags)
+
+    keys = [flag_token_key(declared_param.long or f"--{translated_name}")]
+    if isinstance(declared_param.short, str):
+        keys.append(flag_token_key(declared_param.short))
+
+    return tuple(keys)
+
+
 def flags_for_parameter(
     *,
     translated_name: str,
@@ -231,6 +282,8 @@ def generated_negative_flags(
 
 
 __all__ = [
+    "AvoidingAbbreviations",
+    "declared_flag_keys",
     "flag_token_key",
     "flags_for_parameter",
     "flags_from_declared_param",

@@ -35,7 +35,11 @@ from interfacy.schema.builder.expansion import (
     ModelExpansionPredicate,
     should_expand_model_parameter,
 )
-from interfacy.schema.builder.flags import flags_for_parameter
+from interfacy.schema.builder.flags import (
+    AvoidingAbbreviations,
+    declared_flag_keys,
+    flags_for_parameter,
+)
 from interfacy.schema.builder.settings import base_build_settings
 from interfacy.schema.nodes import Argument, ArgumentDefault, ArgumentKind, ValueShape
 from interfacy.schema.validation import validate_optional_positional_shape
@@ -59,9 +63,12 @@ class ArgumentBuilder:
         settings: EffectiveCommandSettings,
         params: dict[str, Param],
         descriptions: dict[str, str] | None = None,
+        reserved_ahead: Sequence[str] = (),
     ) -> list[Argument]:
         """
         Build the arguments of one parameter list sharing a flag allocation state.
+
+        Generated short flags never take a flag key claimed by a parameter built later.
 
         Args:
             parameters (Sequence[Parameter]): Inspected parameters in declaration order.
@@ -70,23 +77,62 @@ class ArgumentBuilder:
             settings (EffectiveCommandSettings): Effective command settings.
             params (dict[str, Param]): Param declarations by parameter name.
             descriptions (dict[str, str] | None): Fallback descriptions by parameter name.
+            reserved_ahead (Sequence[str]): Flag keys claimed by parameters built afterwards
+                into the same `taken_flags`.
         """
         flag_state = FlagAllocationState()
         fallback_descriptions = descriptions or {}
-
-        return [
-            argument
+        claimed_keys = [
+            declared_flag_keys(self.translate_parameter_name(param.name), params.get(param.name))
             for param in parameters
-            for argument in self.from_parameter(
-                param,
-                taken_flags,
-                pipe_param_names,
-                settings=settings,
-                flag_allocation_state=flag_state,
-                description_override=fallback_descriptions.get(param.name),
-                declared_param=params.get(param.name),
+        ]
+        arguments: list[Argument] = []
+
+        for index, param in enumerate(parameters):
+            avoided = [key for keys in claimed_keys[index + 1 :] for key in keys]
+            arguments.extend(
+                self.from_parameter(
+                    param,
+                    taken_flags,
+                    pipe_param_names,
+                    settings=settings,
+                    flag_allocation_state=flag_state,
+                    description_override=fallback_descriptions.get(param.name),
+                    declared_param=params.get(param.name),
+                    reserved_ahead=[*avoided, *reserved_ahead],
+                )
+            )
+
+        return arguments
+
+    def claimed_flag_keys(
+        self,
+        parameters: Sequence[Parameter],
+        params: dict[str, Param],
+    ) -> list[str]:
+        """
+        Return the flag keys a parameter list reserves regardless of generated short flags.
+
+        Args:
+            parameters (Sequence[Parameter]): Inspected parameters.
+            params (dict[str, Param]): Param declarations by parameter name.
+        """
+        return [
+            key
+            for param in parameters
+            for key in declared_flag_keys(
+                self.translate_parameter_name(param.name), params.get(param.name)
             )
         ]
+
+    def translate_parameter_name(self, name: str) -> str:
+        """
+        Return the CLI spelling of a parameter name.
+
+        Args:
+            name (str): Python parameter name.
+        """
+        return self.context.flag_strategy.argument_translator.translate(name) or name
 
     def from_parameter(
         self,
@@ -98,6 +144,7 @@ class ArgumentBuilder:
         flag_allocation_state: FlagAllocationState | None = None,
         description_override: str | None = None,
         declared_param: Param | None = None,
+        reserved_ahead: Sequence[str] = (),
     ) -> list[Argument]:
         """
         Build the arguments of one parameter; expanded models yield one per field.
@@ -110,6 +157,7 @@ class ArgumentBuilder:
             flag_allocation_state (FlagAllocationState | None): Strategy allocation state.
             description_override (str | None): Description used when the parameter has none.
             declared_param (Param | None): Param declared for the parameter.
+            reserved_ahead (Sequence[str]): Flag keys generated short flags must not take.
         """
         resolved_settings = settings or base_build_settings(self.context)
 
@@ -129,11 +177,10 @@ class ArgumentBuilder:
                     taken_flags=taken_flags,
                     settings=resolved_settings,
                     pipe_param_names=pipe_param_names,
+                    reserved_ahead=reserved_ahead,
                 )
 
-        translated_name = (
-            self.context.flag_strategy.argument_translator.translate(param.name) or param.name
-        )
+        translated_name = self.translate_parameter_name(param.name)
         flags = flags_for_parameter(
             translated_name=translated_name,
             param=param,
@@ -141,7 +188,7 @@ class ArgumentBuilder:
             flag_allocation_state=flag_allocation_state,
             declared_param=declared_param,
             flag_strategy=self.context.flag_strategy,
-            abbreviation_gen=self.context.abbreviation_gen,
+            abbreviation_gen=AvoidingAbbreviations(self.context.abbreviation_gen, reserved_ahead),
             auto_short_flags=self.context.auto_short_flags,
         )
 
@@ -316,14 +363,14 @@ class ArgumentBuilder:
         taken_flags: list[str],
         settings: EffectiveCommandSettings,
         pipe_param_names: set[str] | None = None,
+        reserved_ahead: Sequence[str] = (),
     ) -> list[Argument]:
+        abbreviation_gen = (
+            self.context.abbreviation_gen if self.context.auto_short_flags else NoAbbreviations()
+        )
         return ModelExpansionBuilder(
             flag_strategy=self.context.flag_strategy,
-            abbreviation_gen=(
-                self.context.abbreviation_gen
-                if self.context.auto_short_flags
-                else NoAbbreviations()
-            ),
+            abbreviation_gen=AvoidingAbbreviations(abbreviation_gen, reserved_ahead),
             nested_separator=getattr(self.context.flag_strategy, "nested_separator", "."),
             should_expand_model=self._model_predicate(settings),
             argument_factory=self.from_spec,
