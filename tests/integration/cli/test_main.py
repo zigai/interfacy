@@ -19,6 +19,7 @@ def isolated_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("INTERFACY_CONFIG", str(config_path))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
+    monkeypatch.setattr(sys, "path", list(sys.path))
 
 
 def _write_module(path: Path, source: str) -> None:
@@ -615,6 +616,21 @@ def test_main_config_can_load_plugins_before_module_hook(
     assert excinfo.value.code == ExitCode.SUCCESS
     captured = capsys.readouterr()
     assert "Config" in captured.out
+
+
+def test_main_imports_module_target_from_working_directory(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _write_module(tmp_path / "cwd_target_mod.py", "def hello(name: str) -> str:\n    return name\n")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "path", [entry for entry in sys.path if entry not in ("", ".")])
+
+    with pytest.raises(SystemExit) as excinfo:
+        main(["cwd_target_mod:hello", "Bob"])
+
+    assert excinfo.value.code == ExitCode.SUCCESS, capsys.readouterr().err
 
 
 def test_main_target_usage_error_hint_names_the_target(

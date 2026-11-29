@@ -4,6 +4,7 @@ import argparse
 import sys
 from collections.abc import Sequence
 from importlib.metadata import version
+from pathlib import Path
 from types import ModuleType
 from typing import Any
 
@@ -225,7 +226,15 @@ def main(argv: Sequence[str] | None = None) -> ExitCode:
         return ExitCode.CONFIGURATION
 
 
+def _make_working_directory_importable() -> None:
+    # A console script starts with its own directory on sys.path, unlike `python -m`.
+    working_directory = str(Path.cwd())
+    if "" not in sys.path and working_directory not in sys.path:
+        sys.path.insert(0, working_directory)
+
+
 def _run_target(raw_args: list[str]) -> ExitCode:
+    _make_working_directory_importable()
     settings = resolve_entrypoint_settings()
     parser = build_parser(settings)
     try:
