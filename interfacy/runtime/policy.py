@@ -28,7 +28,7 @@ class RuntimePolicy:
     diagnostic_renderer: Callable[[UsageError], DiagnosticOutput] | None = None
 
     def display(self, value: Any) -> None:
-        if self.display_result:
+        if self.display_result and value is not None:
             self.result_display_fn(value)
 
     def handle_interrupt(self, e: BaseException) -> None:

@@ -3,7 +3,7 @@ from typing import Literal
 
 import pytest
 
-from interfacy import CommandError, ExitCode, Interfacy
+from interfacy import CommandError, ExecutableFlag, ExitCode, Interfacy
 from interfacy.exceptions import (
     ConfigurationError,
     DuplicateCommandError,
@@ -187,3 +187,44 @@ def test_executable_flag_user_facing_error_exits_with_command_failure(
 
     assert e.value.code == ExitCode.COMMAND_FAILED
     assert capsys.readouterr() == ("", "Correct the configuration\n")
+
+
+def test_print_result_writes_nothing_for_a_none_result(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def noop() -> None:
+        return None
+
+    with pytest.raises(SystemExit) as e:
+        Interfacy(print_result=True).run(noop, args=[])
+
+    assert e.value.code == ExitCode.SUCCESS
+    assert capsys.readouterr().out == ""
+
+
+def _embedded_greeter() -> Interfacy:
+    def greet(name: str = "x") -> str:
+        return name
+
+    version = ExecutableFlag("--version", lambda: "1.0", exit_code=3)
+    cli = Interfacy(print_result=True, sys_exit_enabled=False, executable_flags=[version])
+    cli.add_command(greet)
+
+    return cli
+
+
+def test_embedded_run_prints_only_the_executable_flag_result(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert _embedded_greeter().run(args=["--version"]) is None
+    assert capsys.readouterr() == ("1.0\n", "")
+
+
+def test_embedded_run_prints_only_help(capsys: pytest.CaptureFixture[str]) -> None:
+    cli = _embedded_greeter()
+
+    assert cli.run(args=["--help"]) is None
+    out = capsys.readouterr().out
+    assert out.startswith("usage:")
+    assert "--version" in out
+    assert "None" not in [line.strip() for line in out.splitlines()]
