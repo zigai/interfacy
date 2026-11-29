@@ -329,6 +329,27 @@ class TestMathClassParsing:
         assert failure.value.diagnostic.argument == "--tags"
         assert "bad" not in str(failure.value)
 
+    @pytest.mark.parametrize("parser", ["argparse_kw_only", "click_kw_only"], indirect=True)
+    def test_late_initializer_option_error_matches_early_position(self, parser: Interfacy):
+        class LevelTool:
+            def __init__(self, *, levels: list[int] | None = None) -> None:
+                self.levels = levels
+
+            def run(self) -> list[int] | None:
+                return self.levels
+
+        parser.add_command(LevelTool)
+
+        messages = []
+        for args in (["--levels", "abc", "run"], ["run", "--levels", "abc"]):
+            with pytest.raises(UsageError) as failure:
+                parser.parse_args(args)
+
+            messages.append(str(failure.value))
+
+        assert messages[0] == messages[1]
+        assert "an integer" in messages[1]
+
     @pytest.mark.parametrize("backend", ["argparse", "click"])
     @pytest.mark.parametrize("args", [["go", "-vq"], ["go", "-qv"], ["-v", "go", "-q"]])
     def test_short_flag_cluster_mixing_initializer_and_method_flags(
@@ -386,6 +407,26 @@ class TestMathClassParsing:
         parser.add_command(Tool)
 
         assert parser.invoke(args=args) == (True, False, False)
+
+    @pytest.mark.parametrize("backend", ["argparse", "click"])
+    @pytest.mark.parametrize("args", [["--entries", "[1]", "run"], ["run", "--entries", "[1]"]])
+    def test_malformed_initializer_mapping_value_is_usage_error_in_any_position(
+        self,
+        backend: str,
+        args: list[str],
+    ) -> None:
+        class EntryTool:
+            def __init__(self, entries: list[dict[str, int]] | None = None) -> None:
+                self.entries = entries
+
+            def run(self) -> list[dict[str, int]] | None:
+                return self.entries
+
+        parser = Interfacy(backend=backend)
+        parser.add_command(EntryTool)
+
+        with pytest.raises(UsageError, match="--entries"):
+            parser.parse_args(args)
 
     @pytest.mark.parametrize("backend", ["argparse", "click"])
     @pytest.mark.parametrize("args", [["--it", "a", "run"], ["run", "--it", "a"]])

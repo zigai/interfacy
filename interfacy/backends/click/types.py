@@ -7,6 +7,7 @@ import click
 
 from interfacy.backends.click.errors import ClickParseError, argument_label
 from interfacy.exceptions import ParseDiagnostic
+from interfacy.introspection.type_parsers import expected_value_description
 
 
 class ClickFuncParamType(click.types.FuncParamType):
@@ -24,10 +25,14 @@ class ClickFuncParamType(click.types.FuncParamType):
 
         try:
             return self.func(value)
-        except (ValueError, TypeError, KeyError):
+        except (ValueError, TypeError, KeyError, AttributeError):
             pass
         raise ClickParseError(
-            ParseDiagnostic(kind="invalid_type", argument=argument_label(param) if param else None),
+            ParseDiagnostic(
+                kind="invalid_type",
+                argument=argument_label(param) if param else None,
+                expected=expected_value_description(self.func),
+            ),
             ctx=ctx,
             param=param,
         )

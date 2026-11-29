@@ -9,6 +9,7 @@ from strto import StrToTypeParser
 
 from interfacy.exceptions import ParseDiagnostic
 from interfacy.help.diagnostics import diagnostic_message
+from interfacy.introspection.type_parsers import expected_value_description
 from interfacy.schema.nodes import Argument, Command, ParserSchema
 from interfacy.schema.values import plan_requires_post_conversion
 
@@ -358,12 +359,13 @@ class AncestorOptions:
             argument=label,
             command_path=command_path,
             choices=tuple(str(choice) for choice in argument.choices or ()),
+            expected=expected_value_description(argument.parser),
         )
         plan = argument.value_plan
         if plan is not None and plan_requires_post_conversion(plan, required=argument.required):
             try:
                 return plan.convert(raw_values, type_parser=type_parser)
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, KeyError, AttributeError):
                 pass
             raise InterspersedOptionValueError(diagnostic)
 
@@ -372,7 +374,7 @@ class AncestorOptions:
         for raw_value in raw_values:
             try:
                 value = parse(raw_value) if parse is not None else raw_value
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, KeyError, AttributeError):
                 pass
             else:
                 values.append(value)

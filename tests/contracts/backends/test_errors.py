@@ -196,6 +196,22 @@ def test_invoke_raises_usage_error_on_invalid_enum(parser: Interfacy) -> None:
         parser.invoke(set_color, args=["yellow"])
 
 
+@pytest.mark.parametrize("value", ["[1]", '"text"'])
+def test_invoke_raises_usage_error_on_wrong_json_shape_for_mapping(
+    parser: Interfacy, value: str
+) -> None:
+    def configure(cfg: dict[str, int] | None = None) -> dict[str, int] | None:
+        return cfg
+
+    with pytest.raises(UsageError) as failure:
+        parser.invoke(configure, args=["--cfg", value])
+
+    assert failure.value.diagnostic is not None
+    assert failure.value.diagnostic.kind == "invalid_type"
+    assert failure.value.diagnostic.argument == "--cfg"
+    assert str(failure.value) == "'--cfg' requires a valid value"
+
+
 class Credentials(BaseModel):
     token: str = Field(min_length=32)
 

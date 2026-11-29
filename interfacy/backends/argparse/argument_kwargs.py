@@ -2,41 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from objinspect.typing import type_name
-
-
-def _safe_type_name(target: Any) -> str:
-    try:
-        return type_name(target)
-    except (AttributeError, TypeError, ValueError):
-        return str(target)
-
-
-def callable_type_name(value: Any, *, fallback: str = "value") -> str:
-    """
-    Return a readable type name for an argparse ``type`` callable.
-
-    Args:
-        value (Any): Parser callable, type, or partial wrapping a type.
-        fallback (str): Name returned when ``value`` is None.
-    """
-    if value is None:
-        return fallback
-
-    name = getattr(value, "__name__", None)
-    if isinstance(name, str) and name:
-        return name
-
-    parsed_type = getattr(value, "_t", None)
-    if parsed_type is not None:
-        return _safe_type_name(parsed_type)
-
-    keywords = getattr(value, "keywords", None)
-    if isinstance(keywords, dict) and keywords.get("t") is not None:
-        return _safe_type_name(keywords["t"])
-
-    return _safe_type_name(value)
-
+from interfacy.introspection.type_parsers import callable_type_name
 
 NO_METAVAR_ACTIONS = frozenset(
     {
@@ -105,7 +71,6 @@ def normalize_argument_kwargs(
 
 __all__ = [
     "NO_METAVAR_ACTIONS",
-    "callable_type_name",
     "normalize_argument_kwargs",
     "set_callable_type_name",
 ]

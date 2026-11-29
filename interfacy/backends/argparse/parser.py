@@ -9,10 +9,7 @@ from dataclasses import dataclass, field
 from gettext import gettext
 from typing import TYPE_CHECKING, Any, NoReturn, TextIO
 
-from interfacy.backends.argparse.argument_kwargs import (
-    callable_type_name,
-    normalize_argument_kwargs,
-)
+from interfacy.backends.argparse.argument_kwargs import normalize_argument_kwargs
 from interfacy.backends.argparse.errors import ArgparseParseError
 from interfacy.backends.argparse.help_schema import (
     help_argument_from_actions,
@@ -41,6 +38,7 @@ from interfacy.help.diagnostics import (
 from interfacy.help.renderer import (
     SchemaHelpRenderer,
 )
+from interfacy.introspection.type_parsers import expected_value_description
 from interfacy.schema.nodes import SUBCOMMANDS_KEY
 
 if TYPE_CHECKING:
@@ -914,20 +912,17 @@ class ArgumentParser(argparse.ArgumentParser):
 
         try:
             return parse_func(arg_string)
-        except (argparse.ArgumentTypeError, TypeError, ValueError, KeyError):
+        except (argparse.ArgumentTypeError, TypeError, ValueError, KeyError, AttributeError):
+            # strto raises AttributeError for JSON of the wrong shape, such as a list for a dict.
             pass
 
-        name = callable_type_name(parse_func, fallback="value")
-        expected = {"int": "an integer", "float": "a number", "str": "text"}.get(
-            name, "a valid value"
-        )
         return self._fail(
             ParseDiagnostic(
                 kind="invalid_choice" if action.choices is not None else "invalid_type",
                 command_path=self._help_command_path,
                 argument=self._argument_label(action),
                 choices=tuple(str(choice) for choice in action.choices) if action.choices else (),
-                expected=expected,
+                expected=expected_value_description(parse_func),
             )
         )
 
