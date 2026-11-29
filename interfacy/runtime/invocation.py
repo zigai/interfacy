@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import sys
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
@@ -98,6 +99,18 @@ def _is_interrupt(error: BaseException) -> bool:
     return asyncio is not None and isinstance(error, asyncio.CancelledError)
 
 
+def _discard_stdout() -> None:
+    # The reader closed the pipe; later writes and the interpreter's final flush would fail again.
+    try:
+        fd = sys.stdout.fileno()
+    except (AttributeError, OSError, ValueError):
+        return
+
+    devnull = os.open(os.devnull, os.O_WRONLY)
+    os.dup2(devnull, fd)
+    os.close(devnull)
+
+
 def _parse_error_code(error: Exception) -> int:
     if isinstance(error, CommandError):
         return ExitCode.COMMAND_FAILED
@@ -152,7 +165,13 @@ class InvocationRuntime:
             self._policy.handle_interrupt(e)
             exit_code = ExitCode.INTERRUPTED
         else:
-            self._policy.display(result)
+            try:
+                self._policy.display(result)
+                # Buffered output would otherwise first fail in the interpreter's final flush.
+                if sys.stdout is not None:
+                    sys.stdout.flush()
+            except BrokenPipeError:
+                _discard_stdout()
 
         raise SystemExit(exit_code)
 

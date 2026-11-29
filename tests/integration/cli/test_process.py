@@ -4,6 +4,7 @@ import signal
 import subprocess
 import sys
 import textwrap
+import time
 from pathlib import Path
 
 import pytest
@@ -123,3 +124,87 @@ def test_argcomplete_protocol_returns_candidates_without_running_command(tmp_pat
     assert process.stderr == ""
     assert completion_output.read_text(encoding="utf-8").split("\v") == ["staging"]
     assert not (tmp_path / "executed").exists()
+
+
+def _write_result_script(tmp_path: Path, result: str) -> Path:
+    script = tmp_path / "result.py"
+    script.write_text(
+        textwrap.dedent(
+            f"""
+            from interfacy import Interfacy
+
+            def produce() -> str:
+                return {result}
+
+            Interfacy(print_result=True).run(produce)
+            """
+        ),
+        encoding="utf-8",
+    )
+
+    return script
+
+
+def _read_exactly(fd: int, size: int, *, timeout: float) -> bytes:
+    deadline = time.monotonic() + timeout
+    data = b""
+    while len(data) < size:
+        remaining = deadline - time.monotonic()
+        ready, _, _ = select.select([fd], [], [], max(remaining, 0))
+        if not ready:
+            pytest.fail(f"child produced {data!r} within {timeout}s")
+
+        chunk = os.read(fd, size - len(data))
+        if not chunk:
+            break
+
+        data += chunk
+
+    return data
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX pipe semantics")
+def test_large_result_into_a_pipe_closed_by_the_reader_exits_quietly(tmp_path: Path) -> None:
+    script = _write_result_script(tmp_path, '"line\\n" * 200000')
+    process = subprocess.Popen(
+        [sys.executable, str(script)],
+        cwd=tmp_path,
+        env=_child_environment(),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    try:
+        assert process.stdout is not None
+        assert _read_exactly(process.stdout.fileno(), 5, timeout=20) == b"line\n"
+        process.stdout.close()
+        _, stderr = process.communicate(timeout=20)
+    finally:
+        process.kill()
+        process.wait()
+
+    assert stderr.decode() == ""
+    assert process.returncode == 0
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX pipe semantics")
+def test_buffered_result_into_an_already_closed_pipe_exits_quietly(tmp_path: Path) -> None:
+    script = _write_result_script(tmp_path, '"line"')
+    read_end, write_end = os.pipe()
+    os.close(read_end)
+    try:
+        process = subprocess.run(
+            [sys.executable, str(script)],
+            cwd=tmp_path,
+            env=_child_environment(),
+            stdin=subprocess.DEVNULL,
+            stdout=write_end,
+            stderr=subprocess.PIPE,
+            timeout=20,
+            check=False,
+        )
+    finally:
+        os.close(write_end)
+
+    assert process.stderr.decode() == ""
+    assert process.returncode == 0
