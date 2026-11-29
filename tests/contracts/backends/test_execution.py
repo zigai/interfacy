@@ -474,3 +474,16 @@ def test_valid_subcommand_model_initializes_and_executes_once(backend: str, grou
 
     assert parser.invoke(args=args) == 3
     assert events == ["initialized", "executed"]
+
+
+class Calc:
+    def __init__(self, base: int = 0) -> None:
+        self.base = base
+
+    def add(self, x: int) -> int:
+        return self.base + x
+
+
+@pytest.mark.parametrize("parser", ["argparse_req_pos", "click_req_pos"], indirect=True)
+def test_method_command_accepts_initializer_options(parser: Interfacy) -> None:
+    assert parser.invoke(Calc.add, args=["3", "--base", "5"]) == 8
