@@ -608,6 +608,7 @@ class InterfacyCore:
             layout=self.settings.diagnostic_layout or DiagnosticLayout(),
             help_layout=self.help_layout,
             help_renderer=self.settings.help_renderer,
+            program_name=self.settings.program_name,
         )
 
     def _build_schema(self, selected: frozenset[str] | None) -> ParserSchema:

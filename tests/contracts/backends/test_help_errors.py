@@ -356,3 +356,24 @@ def test_diagnostic_strips_terminal_control_sequences_from_plugin_output(
         parser.run(args=["xyz"])
 
     assert stderr.getvalue() == "error link\n"
+
+
+@pytest.mark.parametrize("backend", ["argparse", "click"])
+@pytest.mark.parametrize(("args", "stream"), [(["--help"], "out"), ([], "err")])
+def test_program_name_appears_in_usage_and_help_hint(
+    backend: str,
+    args: list[str],
+    stream: str,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def hello(name: str) -> str:
+        return name
+
+    with pytest.raises(SystemExit):
+        Interfacy(backend=backend, program_name="tool sub").run(hello, args=args)
+
+    output = getattr(capsys.readouterr(), stream)
+    assert "usage: tool sub [--help] NAME" in output
+
+    if stream == "err":
+        assert "Run 'tool sub --help' for usage." in output

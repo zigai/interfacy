@@ -99,6 +99,7 @@ def backend_config(
 ) -> BackendConfig:
     """Collect the core state a backend adapter compiles against."""
     return BackendConfig(
+        program_name=settings.program_name,
         help_flags=tuple(settings.help_flags),
         tab_completion=settings.tab_completion,
         allow_args_from_file=settings.allow_args_from_file,

@@ -35,6 +35,7 @@ def render_diagnostic(
     layout: DiagnosticLayout,
     help_layout: HelpLayout,
     help_renderer: HelpRenderer | None,
+    program_name: str | None,
 ) -> DiagnosticOutput:
     diagnostic = failure.diagnostic or ParseDiagnostic(kind="usage", message=str(failure))
     commands = subcommands_at_path(schema, diagnostic.command_path)
@@ -50,7 +51,7 @@ def render_diagnostic(
     elif diagnostic.kind == "unknown_option":
         diagnostic = replace(diagnostic, choices=option_flags(schema, diagnostic.command_path))
 
-    program = failure.program or Path(sys.argv[0]).name
+    program = failure.program or program_name or Path(sys.argv[0]).name
     width = get_terminal_width()
     context = DiagnosticHookContext(
         backend=backend,

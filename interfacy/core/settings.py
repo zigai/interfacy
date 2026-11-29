@@ -54,6 +54,7 @@ ADDITIVE: Final = MappingProxyType({"update": "additive"})
 class CoreSettings:
     description: str | None = None
     epilog: str | None = None
+    program_name: str | None = None
     type_parser: StrToTypeParser | None = field(default=None, metadata=RESETTABLE)
     help_layout: HelpLayout | None = field(default=None, metadata=RESETTABLE)
     help_colors: InterfacyColors | None = field(default=None, metadata=RESETTABLE)

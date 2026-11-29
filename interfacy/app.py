@@ -49,6 +49,8 @@ class Interfacy:
     Args:
         description: Text shown before commands and options in help output.
         epilog: Text shown after generated help output.
+        program_name: Program name shown in usage, help, and error hints. Defaults to the
+            name of the running script.
         type_parser: Registry used to convert raw CLI strings into annotated types.
         help_layout: Layout configuration for generated help output.
         diagnostic_layout: Presentation of parse failures, independently of help.
@@ -98,6 +100,7 @@ class Interfacy:
         type_parser: StrToTypeParser | None = None,
         help_layout: HelpLayout | None = None,
         *,
+        program_name: str | None = None,
         backend: Backend = "argparse",
         help_colors: InterfacyColors | None = None,
         help_renderer: HelpRenderer | None = None,
