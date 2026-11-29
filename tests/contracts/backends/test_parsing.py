@@ -2,7 +2,7 @@ from typing import Any
 
 import pytest
 
-from interfacy import CommandGroup, Interfacy
+from interfacy import CommandGroup, Interfacy, Param, params
 from interfacy.exceptions import ConfigurationError, UsageError
 from interfacy.naming import DefaultFlagStrategy
 from tests.fixtures.classes import Math
@@ -328,6 +328,97 @@ class TestMathClassParsing:
         assert failure.value.diagnostic.kind == "invalid_type"
         assert failure.value.diagnostic.argument == "--tags"
         assert "bad" not in str(failure.value)
+
+    @pytest.mark.parametrize("backend", ["argparse", "click"])
+    @pytest.mark.parametrize("args", [["go", "-vq"], ["go", "-qv"], ["-v", "go", "-q"]])
+    def test_short_flag_cluster_mixing_initializer_and_method_flags(
+        self,
+        backend: str,
+        args: list[str],
+    ) -> None:
+        class Tool:
+            def __init__(self, verbose: bool = False) -> None:
+                self.verbose = verbose
+
+            def go(self, quiet: bool = False) -> tuple[bool, bool]:
+                return self.verbose, quiet
+
+        parser = Interfacy(backend=backend)
+        parser.add_command(Tool)
+
+        assert parser.invoke(args=args) == (True, True)
+
+    @pytest.mark.parametrize("backend", ["argparse", "click"])
+    def test_declared_option_spelled_like_mixed_cluster_takes_precedence(
+        self,
+        backend: str,
+    ) -> None:
+        class Tool:
+            def __init__(self, verbose: bool = False) -> None:
+                self.verbose = verbose
+
+            @params(special=Param(flags="-vq"))
+            def go(self, quiet: bool = False, special: bool = False) -> tuple[bool, bool, bool]:
+                return self.verbose, quiet, special
+
+        parser = Interfacy(backend=backend)
+        parser.add_command(Tool)
+
+        assert parser.invoke(args=["go", "-vq"]) == (False, False, True)
+        assert parser.invoke(args=["go", "-v", "-q"]) == (True, True, False)
+
+    @pytest.mark.parametrize("backend", ["argparse", "click"])
+    @pytest.mark.parametrize("args", [["-vq", "go"], ["go", "-vq"]])
+    def test_declared_initializer_option_spelled_like_child_cluster_takes_precedence(
+        self,
+        backend: str,
+        args: list[str],
+    ) -> None:
+        class Tool:
+            @params(special=Param(flags="-vq"))
+            def __init__(self, special: bool = False) -> None:
+                self.special = special
+
+            def go(self, verbose: bool = False, quiet: bool = False) -> tuple[bool, bool, bool]:
+                return self.special, verbose, quiet
+
+        parser = Interfacy(backend=backend)
+        parser.add_command(Tool)
+
+        assert parser.invoke(args=args) == (True, False, False)
+
+    @pytest.mark.parametrize("backend", ["argparse", "click"])
+    @pytest.mark.parametrize("args", [["--it", "a", "run"], ["run", "--it", "a"]])
+    def test_initializer_option_prefix_rejected_after_subcommand_by_default(
+        self,
+        backend: str,
+        args: list[str],
+    ) -> None:
+        class ItemTool:
+            def __init__(self, items: list[str] | None = None) -> None:
+                self.items = items
+
+            def run(self) -> list[str] | None:
+                return self.items
+
+        parser = Interfacy(backend=backend)
+        parser.add_command(ItemTool)
+
+        with pytest.raises(UsageError, match="--it"):
+            parser.invoke(args=args)
+
+    def test_initializer_option_prefix_accepted_after_subcommand_when_enabled(self) -> None:
+        class ItemTool:
+            def __init__(self, items: list[str] | None = None) -> None:
+                self.items = items
+
+            def run(self) -> list[str] | None:
+                return self.items
+
+        parser = Interfacy(backend="argparse", allow_option_prefixes=True)
+        parser.add_command(ItemTool)
+
+        assert parser.invoke(args=["run", "--it", "a"]) == ["a"]
 
     @pytest.mark.parametrize("parser", ["argparse_req_pos", "click_req_pos"], indirect=True)
     def test_from_instance(self, parser: Interfacy):

@@ -421,7 +421,9 @@ class InterfacyCore:
         with ResourceStack() as resources:
             state = InvocationState(
                 args=args,
-                ancestor_options=AncestorOptions(),
+                ancestor_options=AncestorOptions(
+                    allow_option_prefixes=self.settings.allow_option_prefixes
+                ),
             )
             transformed_args = self.plugin_manager.before_parse(
                 lambda current: BeforeParseContext(

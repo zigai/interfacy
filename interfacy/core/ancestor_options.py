@@ -39,7 +39,8 @@ class AncestorOptionValues:
 class AncestorOptions:
     """Normalize late ancestor options and carry values that backends cannot parse directly."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, allow_option_prefixes: bool) -> None:
+        self._allow_option_prefixes = allow_option_prefixes
         self._pending_values: list[tuple[tuple[str, ...], Argument, tuple[str, ...]]] = []
 
     def normalize_args(
@@ -64,6 +65,7 @@ class AncestorOptions:
             if arg == "--":
                 break
 
+            arg = self._expand_mixed_short_cluster(normalized_args, index, command_chain)
             option_end = self._queue_late_ancestor_option(
                 schema,
                 normalized_args,
@@ -149,33 +151,37 @@ class AncestorOptions:
 
         return argument.flags
 
+    @staticmethod
+    def _is_option_token(token: str) -> bool:
+        return token not in ("", "-", "--") and token.startswith("-")
+
+    def _match_exact_option_argument(self, token: str, command: Command) -> Argument | None:
+        if not self._is_option_token(token):
+            return None
+
+        option_token = token.split("=", 1)[0] if token.startswith("--") else token
+        for argument in (*command.initializer, *command.arguments):
+            if option_token in self._argument_option_flags(argument):
+                return argument
+
+        return None
+
     def _match_option_argument(
         self,
         token: str,
         command: Command,
     ) -> Argument | None:
-        if token in ("", "-", "--") or not token.startswith("-"):
+        if not self._is_option_token(token):
             return None
+
+        exact = self._match_exact_option_argument(token, command)
+        if exact is not None:
+            return exact
 
         option_token = token.split("=", 1)[0] if token.startswith("--") else token
         arguments = [*command.initializer, *command.arguments]
-        for argument in arguments:
-            flags = self._argument_option_flags(argument)
-            if option_token in flags:
-                return argument
-
         if token.startswith("--"):
-            matches = [
-                argument
-                for argument in arguments
-                for flag in self._argument_option_flags(argument)
-                if flag.startswith("--") and flag.startswith(option_token)
-            ]
-            unique_matches = {id(argument): argument for argument in matches}
-            if len(unique_matches) == 1:
-                return next(iter(unique_matches.values()))
-
-            return None
+            return self._match_option_prefix(option_token, arguments)
 
         if len(token) > 2:
             short_flag = token[:2]
@@ -185,11 +191,88 @@ class AncestorOptions:
 
         return None
 
+    def _match_option_prefix(
+        self,
+        option_token: str,
+        arguments: Sequence[Argument],
+    ) -> Argument | None:
+        if not self._allow_option_prefixes:
+            return None
+
+        matches = {
+            id(argument): argument
+            for argument in arguments
+            for flag in self._argument_option_flags(argument)
+            if flag.startswith("--") and flag.startswith(option_token)
+        }
+        if len(matches) == 1:
+            return next(iter(matches.values()))
+
+        return None
+
+    @staticmethod
+    def _takes_no_value(argument: Argument) -> bool:
+        return argument.boolean_behavior is not None or argument.cardinality.maximum_values == 0
+
+    def _expand_mixed_short_cluster(
+        self,
+        args: list[str],
+        index: int,
+        command_chain: Sequence[Command],
+    ) -> str:
+        cluster = self._split_mixed_short_cluster(args[index], command_chain)
+        if cluster is not None:
+            args[index : index + 1] = cluster
+
+        return args[index]
+
+    def _split_mixed_short_cluster(
+        self,
+        token: str,
+        command_chain: Sequence[Command],
+    ) -> list[str] | None:
+        if token.startswith("--") or not token.startswith("-") or len(token) <= 2:
+            return None
+        if self._is_declared_option(token, command_chain):
+            return None
+
+        parts: list[str] = []
+        owner_indexes: set[int] = set()
+        for position in range(1, len(token)):
+            owner = self._find_nearest_option_owner(f"-{token[position]}", command_chain)
+            if owner is None:
+                return None
+
+            owner_index, argument = owner
+            owner_indexes.add(owner_index)
+
+            if not self._takes_no_value(argument):
+                parts.append(f"-{token[position:]}")
+                break
+
+            parts.append(f"-{token[position]}")
+
+        return parts if len(owner_indexes) > 1 else None
+
+    def _is_declared_option(self, token: str, command_chain: Sequence[Command]) -> bool:
+        return any(
+            token in self._argument_option_flags(argument)
+            for command in command_chain
+            for argument in (*command.initializer, *command.arguments)
+        )
+
     def _find_nearest_option_owner(
         self,
         token: str,
         command_chain: Sequence[Command],
     ) -> tuple[int, Argument] | None:
+        # A declared option spelled exactly like the token outranks prefixes and short-flag
+        # clusters of nearer commands, as it does when given before the subcommand.
+        for index in range(len(command_chain) - 1, -1, -1):
+            argument = self._match_exact_option_argument(token, command_chain[index])
+            if argument is not None:
+                return index, argument
+
         for index in range(len(command_chain) - 1, -1, -1):
             argument = self._match_option_argument(token, command_chain[index])
             if argument is not None:
