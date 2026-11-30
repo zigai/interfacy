@@ -161,47 +161,68 @@ def wrap_overwide_line(rendered: str, *, terminal_width: int, indent: int = 0) -
         indent (int): Leading indent applied to the rendered text.
     """
     width = max(10, terminal_width - indent)
+    min_body_width = 10
     wrapped_lines: list[str] = []
     for line in rendered.splitlines() or [rendered]:
         if ansi_len(line) <= width:
             wrapped_lines.append(line)
             continue
 
+        column_match = re.match(r"^(\s*\S(?:.*\S)?\s{2,})(\S.*)$", line)
         metadata_idx = metadata_wrap_index(line)
         if metadata_idx is not None:
             prefix = line[:metadata_idx]
-            body = line[metadata_idx:]
-            wrapped_lines.extend(
-                wrap_text_preserving_words(
-                    body.strip(),
-                    width=width,
-                    initial_indent=prefix,
-                    subsequent_indent=" " * ansi_len(prefix),
+            prefix_width = ansi_len(prefix)
+            has_preceding_prose = (
+                column_match is not None and column_match.end(1) < metadata_idx
+            ) or (prefix.startswith(" ") and bool(prefix.strip()))
+            if not has_preceding_prose and prefix_width <= width - min_body_width:
+                body = line[metadata_idx:]
+                wrapped_lines.extend(
+                    wrap_visible_words(
+                        body.strip(),
+                        width=width,
+                        initial_indent=prefix,
+                        subsequent_indent=" " * prefix_width,
+                    )
                 )
-            )
-            continue
+                continue
 
-        column_match = re.match(r"^(\s*\S(?:.*\S)?\s{2,})(\S.*)$", line)
         if column_match is not None:
             head = column_match.group(1)
+            head_width = ansi_len(head)
             body = column_match.group(2)
+            if head_width <= width - min_body_width:
+                wrapped_lines.extend(
+                    wrap_visible_words(
+                        body.strip(),
+                        width=width,
+                        initial_indent=head,
+                        subsequent_indent=" " * head_width,
+                    )
+                )
+                continue
+
+            leading = len(head) - len(head.lstrip(" "))
+            body_indent = " " * min(max(leading + 2, 4), max(2, width - min_body_width))
+            wrapped_lines.append(head.rstrip())
             wrapped_lines.extend(
-                wrap_text_preserving_words(
+                wrap_visible_words(
                     body.strip(),
                     width=width,
-                    initial_indent=head,
-                    subsequent_indent=" " * ansi_len(head),
+                    initial_indent=body_indent,
+                    subsequent_indent=body_indent,
                 )
             )
             continue
 
         leading = len(line) - len(line.lstrip(" "))
         continuation_indent = " " * (leading if leading < width - 10 else 2)
-        wrapped = wrap_text_preserving_words(
+        wrapped = wrap_visible_words(
             line.strip(),
-            width=width - 1,
+            width=width,
             initial_indent=continuation_indent,
-            subsequent_indent=f"{continuation_indent}  ",
+            subsequent_indent=continuation_indent,
         )
         wrapped_lines.extend(wrapped or [line])
 

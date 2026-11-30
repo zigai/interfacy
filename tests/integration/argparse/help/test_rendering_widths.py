@@ -661,3 +661,43 @@ def test_aligned_family_help_only_option_continuation_aligns(
     second = next(line for line in lines if "message and exit" in line)
 
     assert first.index("Show") == second.index("message")
+
+
+@pytest.mark.parametrize("layout_cls", [StandardLayout, InterfacyLayout, ClapLayout])
+def test_layouts_wrap_long_description_with_trailing_choices_at_help_column(
+    layout_cls: type[StandardLayout | InterfacyLayout | ClapLayout],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    freeze_terminal(monkeypatch, 80)
+
+    def deploy(
+        *,
+        strategy: Literal[
+            "auto",
+            "generic",
+            "python",
+            "typescript",
+            "typescript-monorepo",
+            "go",
+            "rust",
+        ] = "auto",
+    ) -> None:
+        """Deploy a project.
+
+        Args:
+            strategy: Release strategy: auto detects metadata; generic creates a tag and release;
+                python updates pyproject.toml; typescript updates package.json; go triggers
+                GoReleaser; rust updates Cargo.toml.
+        """
+
+    parser = Interfacy(backend="argparse", help_layout=layout_cls(), auto_short_flags=False)
+    parser.add_command(deploy)
+    help_text = re.sub(r"\x1b\[[0-9;]*m", "", parser.build_parser().format_help())
+    lines = help_text.splitlines()
+    start = next(i for i, line in enumerate(lines) if line.lstrip().startswith("--strategy"))
+    desc_col = lines[start].index("Release strategy:")
+    block = lines[start:]
+
+    assert all(len(line) <= 80 for line in block)
+    assert all(len(line) - len(line.lstrip(" ")) == desc_col for line in block[1:] if line.strip())
+    assert "auto, generic" in " ".join(line.strip() for line in block)
