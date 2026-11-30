@@ -1,10 +1,11 @@
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
-from stdl.st import ansi_len, with_style
+from stdl.st import ansi_len
 
-from interfacy.help.formatting import format_default_for_help, format_type_for_help
+from interfacy.help.formatting import format_type_for_help
 from interfacy.help.layouts.base import HelpLayout
+from interfacy.help.style import apply_style
 
 if TYPE_CHECKING:  # pragma: no cover
     from interfacy.schema import Argument
@@ -42,7 +43,7 @@ class InterfacyLayout(HelpLayout):
         parts: list[str] = []
         if arg.choices:
             choices = ", ".join(
-                with_style(self._format_choice_for_help(choice), self.style.string)
+                apply_style(self._format_choice_for_help(choice), self.style.string)
                 for choice in arg.choices
             )
             parts.append(self.prefix_choices + choices)
@@ -53,9 +54,7 @@ class InterfacyLayout(HelpLayout):
             parts.append(self.prefix_type + type_str)
 
         if self._arg_has_default(arg):
-            default_text = with_style(
-                format_default_for_help(arg.argument_default.value), self.style.default
-            )
+            default_text = apply_style(self._format_default_for_help(arg), self.style.default)
             parts.append(self.prefix_default + default_text)
 
         return f"[{', '.join(parts)}]" if parts else ""

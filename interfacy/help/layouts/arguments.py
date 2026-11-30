@@ -6,10 +6,11 @@ from pathlib import PurePath
 from typing import TYPE_CHECKING, Annotated, Any
 
 from objinspect.typing import type_args, type_origin
-from stdl.st import ansi_len, with_style
+from stdl.st import ansi_len
 
 from interfacy.help.formatting import format_default_for_help, format_type_for_help
 from interfacy.help.layouts.columns import format_templated_help_line
+from interfacy.help.style import apply_style
 from interfacy.introspection.annotations import resolve_type_alias
 from interfacy.introspection.choices import enum_choice_token, get_annotation_choices
 from interfacy.models import unwrap_optional
@@ -56,13 +57,24 @@ def is_option_argument(arg: "Argument") -> bool:
 def has_help_default(arg: "Argument") -> bool:
     """Return whether an argument has a meaningful default value that help should show."""
     default = arg.argument_default
-    if arg.is_help_action or arg.required or not default.appears_in_help or default.value is None:
+    if arg.is_help_action or arg.required or not default.appears_in_help:
         return False
 
-    if isinstance(default.value, bool):
+    if default.display is not None:
+        return True
+
+    if default.value is None or isinstance(default.value, bool):
         return False
 
     return not (isinstance(default.value, str) and default.value == "")
+
+
+def format_argument_default(arg: "Argument") -> str:
+    """Return the rendered default text for an argument in help output."""
+    if arg.argument_default.display is not None:
+        return arg.argument_default.display
+
+    return format_default_for_help(arg.argument_default.value)
 
 
 def is_varargs_positional(arg: "Argument") -> bool:
@@ -78,7 +90,7 @@ def format_choice(value: Any) -> str:
 def styled_choices(arg: "Argument", style: "HelpStyle") -> str:
     """Return an argument's choices as a comma-separated, styled list."""
     return ", ".join(
-        [with_style(format_choice(choice), style.string) for choice in arg.choices or ()]
+        [apply_style(format_choice(choice), style.string) for choice in arg.choices or ()]
     )
 
 
@@ -103,7 +115,7 @@ def type_for_argument_help(arg: "Argument") -> Any | None:
 
 
 def _help_default_text(arg: "Argument") -> str:
-    return format_default_for_help(arg.argument_default.value) if has_help_default(arg) else ""
+    return format_argument_default(arg) if has_help_default(arg) else ""
 
 
 def default_column_texts(arguments: list["Argument"]) -> list[str]:
@@ -371,8 +383,8 @@ def build_extra(layout: "HelpLayout", arg: "Argument") -> str:
         if arg.choices:
             param_info = layout.prefix_choices + styled_choices(arg, style)
             if shows_default:
-                default_text = layout.prefix_default + with_style(
-                    format_default_for_help(arg.argument_default.value), style.default
+                default_text = layout.prefix_default + apply_style(
+                    format_argument_default(arg), style.default
                 )
                 param_info += ", " + default_text
                 default_added = True
@@ -384,8 +396,7 @@ def build_extra(layout: "HelpLayout", arg: "Argument") -> str:
     if shows_default and not is_bool and not default_added:
         parts.append(", ")
         parts.append(
-            layout.prefix_default
-            + with_style(format_default_for_help(arg.argument_default.value), style.default)
+            layout.prefix_default + apply_style(format_argument_default(arg), style.default)
         )
 
     if not parts:
@@ -410,10 +421,10 @@ def build_argument_values(layout: "HelpLayout", arg: "Argument") -> dict[str, st
     if description and not description.endswith(TERMINAL_PUNCTUATION) and is_bool:
         description += "."
 
-    description = with_style(description, style.description)
+    description = apply_style(description, style.description)
 
     default_raw = _help_default_text(arg)
-    styled_default = with_style(default_raw, style.default) if default_raw else ""
+    styled_default = apply_style(default_raw, style.default) if default_raw else ""
     pad = max(0, layout.default_field_width - ansi_len(styled_default))
 
     choices_str = styled_choices(arg, style) if arg.choices else ""
@@ -467,11 +478,11 @@ def format_argument_text(layout: "HelpLayout", arg: "Argument") -> str:
             description = layout._format_doc_text(argument_help_text(arg))
             if not description.endswith(TERMINAL_PUNCTUATION):
                 description += "."
-            parts.append(with_style(description, style.description))
+            parts.append(apply_style(description, style.description))
     else:
         if arg.help:
             description = layout._format_doc_text(argument_help_text(arg))
-            parts.append(f"{with_style(description, style.description)} ")
+            parts.append(f"{apply_style(description, style.description)} ")
 
         parts.append(layout._build_extra_from_argument(arg))
 
@@ -517,6 +528,7 @@ __all__ = [
     "build_styled_columns",
     "default_column_texts",
     "enum_matches",
+    "format_argument_default",
     "format_argument_row",
     "format_argument_text",
     "format_choice",

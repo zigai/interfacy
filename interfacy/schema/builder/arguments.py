@@ -325,6 +325,17 @@ class ArgumentBuilder:
                 suppress_help_default=True,
             )
 
+        if declared_param is not None and declared_param.default_text is not None and not required:
+            display = declared_param.default_text.strip()
+            argument_default = ArgumentDefault.present(
+                argument_default.value if argument_default.is_set else None,
+                suppress_parse_default=(
+                    argument_default.suppress_parse_default if argument_default.is_set else True
+                ),
+                suppress_help_default=False,
+                display=display,
+            )
+
         return Argument(
             name=spec.name,
             display_name=translated_name,

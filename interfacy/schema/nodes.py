@@ -33,6 +33,7 @@ class ArgumentDefault:
     value: Any
     suppress_parse_default: bool
     suppress_help_default: bool
+    display: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.is_set, bool):
@@ -41,9 +42,11 @@ class ArgumentDefault:
             raise TypeError("suppress_parse_default must be a boolean")
         if not isinstance(self.suppress_help_default, bool):
             raise TypeError("suppress_help_default must be a boolean")
+        if self.display is not None and not isinstance(self.display, str):
+            raise TypeError("display must be a string or None")
         if self.is_set:
             return
-        if self.value is not None:
+        if self.value is not None or self.display is not None:
             raise ValueError("an absent argument default cannot carry a value")
         if not self.suppress_parse_default or not self.suppress_help_default:
             raise ValueError("an absent argument default must be suppressed")
@@ -64,12 +67,14 @@ class ArgumentDefault:
         *,
         suppress_parse_default: bool = False,
         suppress_help_default: bool = False,
+        display: str | None = None,
     ) -> ArgumentDefault:
         return cls(
             is_set=True,
             value=value,
             suppress_parse_default=suppress_parse_default,
             suppress_help_default=suppress_help_default,
+            display=display,
         )
 
     @property

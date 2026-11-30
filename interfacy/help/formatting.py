@@ -9,6 +9,7 @@ from typing import Any, Literal, Protocol
 from objinspect.typing import is_union_type, type_args, type_origin
 from stdl.st import TextStyle, colored, with_style
 
+from interfacy.help.style import has_style
 from interfacy.introspection.annotations import resolve_type_alias, simplified_type_name
 from interfacy.introspection.choices import enum_choice_token
 
@@ -75,8 +76,10 @@ class TypeHelpFormatter:
         for kind, value in self._tokenize(type_text):
             if kind == "space":
                 rendered.append(value)
-            else:
-                rendered.append(with_style(value, self.token_styles.get(kind, self.style)))
+                continue
+
+            token_style = self.token_styles.get(kind, self.style)
+            rendered.append(with_style(value, token_style) if has_style(token_style) else value)
 
         return "".join(rendered)
 

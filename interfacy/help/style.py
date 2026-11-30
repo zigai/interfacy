@@ -1,6 +1,6 @@
-from typing import Protocol
+from typing import Protocol, TextIO
 
-from stdl.st import TextStyle
+from stdl.st import TextStyle, with_style
 
 
 class HelpStyle(Protocol):
@@ -26,4 +26,19 @@ class HelpStyle(Protocol):
     command_name_style: TextStyle | None
 
 
-__all__ = ["HelpStyle"]
+def has_style(style: TextStyle | None) -> bool:
+    """Return whether a text style sets any color, background, or attribute."""
+    return style is not None and (
+        style.color is not None or style.background is not None or style.style is not None
+    )
+
+
+def apply_style(text: str, style: TextStyle | None, *, stream: TextIO | None = None) -> str:
+    """Apply a text style only when it sets at least one ANSI attribute."""
+    if not has_style(style) or style is None:
+        return text
+
+    return with_style(text, style, stream=stream)
+
+
+__all__ = ["HelpStyle", "apply_style", "has_style"]

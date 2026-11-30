@@ -537,3 +537,116 @@ def test_command_aliases_render_comma_separated_across_layouts(
 
     assert "sources, source, src" in help_text
     assert "sources (source" not in help_text
+
+
+@pytest.mark.parametrize("layout_cls", [StandardLayout, ArgparseLayout])
+def test_no_color_layouts_emit_no_ansi_for_flags_or_commands_on_tty(
+    layout_cls: type[StandardLayout | ArgparseLayout],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import stdl.st
+
+    monkeypatch.setattr(stdl.st, "color_enabled", lambda _stream=None: True)
+
+    def build(*, target: str = "debug") -> None:
+        """Build the project.
+
+        Args:
+            target: Target build profile.
+        """
+
+    def check() -> None:
+        """Check project status."""
+
+    parser = Interfacy(backend="argparse", help_layout=layout_cls(), auto_short_flags=False)
+    parser.add_command(build)
+    parser.add_command(check)
+    help_text = parser.build_parser().format_help()
+
+    assert "\x1b[" not in help_text
+    assert "\n  build " in help_text
+    assert "\n  check " in help_text
+
+
+@pytest.mark.parametrize(
+    ("layout_cls", "expected_default"),
+    [
+        (StandardLayout, "[default: current directory]"),
+        (ClapLayout, "[default: current directory]"),
+        (ArgparseLayout, "Defaults to current directory."),
+        (InterfacyLayout, "default=current directory"),
+        (Aligned, "[current directory]"),
+    ],
+)
+def test_param_default_text_renders_without_changing_parsed_default(
+    layout_cls: type[StandardLayout | ClapLayout | ArgparseLayout | InterfacyLayout | Aligned],
+    expected_default: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    freeze_terminal(monkeypatch, 140)
+
+    @params(root=Param(short="r", metavar="path", default_text="current directory"))
+    def inspect_repo(
+        *,
+        root: Path | None = None,
+        no_config: bool = False,
+    ) -> tuple[Path | None, bool]:
+        """Inspect a repository.
+
+        Args:
+            root: Project directory inside a git repository.
+            no_config: Ignore configuration files.
+        """
+        return root, no_config
+
+    parser = Interfacy(backend="argparse", help_layout=layout_cls(), auto_short_flags=False)
+    parser.add_command(inspect_repo)
+    help_text = strip_ansi(parser.build_parser().format_help())
+    lines = help_text.splitlines()
+    root_line = next(line for line in lines if "--root" in line)
+    no_config_line = next(line for line in lines if "--no-config" in line)
+
+    assert expected_default in root_line
+    assert "default" not in no_config_line.lower()
+    assert parser.invoke(args=[]) == (None, False)
+
+
+def test_param_default_text_validates_value() -> None:
+    from interfacy.exceptions import ConfigurationError
+
+    with pytest.raises(ConfigurationError, match=r"Param\.default_text must not be empty"):
+        Param(default_text="   ")
+
+    with pytest.raises(ConfigurationError, match=r"Param\.default_text must be a string or None"):
+        Param(default_text=123)  # type: ignore[arg-type]
+
+
+def test_standard_layout_aligns_options_and_commands_to_one_gutter(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from interfacy import CommandGroup
+
+    freeze_terminal(monkeypatch, 120)
+
+    def root_args(*, generate_completion: Literal["bash", "zsh", "fish"] | None = None) -> None:
+        """Root args.
+
+        Args:
+            generate_completion: Print shell completion script.
+        """
+
+    def doctor() -> None:
+        """Check setup."""
+
+    group = CommandGroup("tool", description="Manage releases.")
+    group.with_args(root_args)
+    group.add_command(doctor)
+
+    parser = Interfacy(backend="argparse", help_layout=StandardLayout(), auto_short_flags=False)
+    parser.add_group(group)
+    help_text = strip_ansi(parser.build_parser().format_help())
+    lines = help_text.splitlines()
+    flag_line = next(line for line in lines if line.lstrip().startswith("--generate-completion"))
+    cmd_line = next(line for line in lines if line.lstrip().startswith("doctor"))
+
+    assert flag_line.index("Print shell") == cmd_line.index("Check setup.")

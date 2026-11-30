@@ -2,10 +2,11 @@
 
 from typing import TYPE_CHECKING
 
-from stdl.st import ansi_len, with_style
+from stdl.st import ansi_len
 
 from interfacy.declarations.sorting import HelpSubcommandSortRule
 from interfacy.help.sorting import sort_command_list
+from interfacy.help.style import apply_style
 from interfacy.help.wrapping import wrap_plain_words, wrap_text_preserving_words
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -24,10 +25,7 @@ def format_command_display_name(name: str, aliases: tuple[str, ...] = ()) -> str
 
 def format_command_group_heading(group_title: str, style: "HelpStyle") -> str:
     """Return a help-group heading styled like a section heading."""
-    if style.section_heading_style is None:
-        return group_title
-
-    return with_style(group_title, style.section_heading_style)
+    return apply_style(group_title, style.section_heading_style)
 
 
 def commands_ljust_width(layout: "HelpLayout", max_display_len: int) -> int:
@@ -90,7 +88,7 @@ def format_command_row(
             return name_column.rstrip()
 
         lines = [name_column.rstrip()]
-        lines.extend(with_style(line, description_style) for line in wrapped)
+        lines.extend(apply_style(line, description_style) for line in wrapped)
 
         return "\n".join(lines)
 
@@ -98,9 +96,9 @@ def format_command_row(
     if not wrapped:
         return prefix.rstrip()
 
-    lines = [f"{prefix}{with_style(wrapped[0], description_style)}"]
+    lines = [f"{prefix}{apply_style(wrapped[0], description_style)}"]
     lines.extend(
-        f"{' ' * prefix_width}{with_style(line, description_style)}" for line in wrapped[1:]
+        f"{' ' * prefix_width}{apply_style(line, description_style)}" for line in wrapped[1:]
     )
 
     return "\n".join(lines)

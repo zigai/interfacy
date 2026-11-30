@@ -128,6 +128,7 @@ class Param:
     short: str | bool | None = None
     help: str | None = None
     metavar: str | None = None
+    default_text: str | None = None
     boolean_mode: BooleanMode | str = BooleanMode.AUTO
 
     def __post_init__(self) -> None:
@@ -154,14 +155,27 @@ class Param:
             raise ConfigurationError(
                 "Param(kind='positional') cannot be combined with flag or boolean settings"
             )
+
         if flags is not None and (long is not None or short is not None):
             raise ConfigurationError(
                 "Param.flags cannot be combined with Param.long or Param.short"
             )
+
         if self.help is not None and not isinstance(self.help, str):
             raise ConfigurationError("Param.help must be a string or None")
+
         if self.metavar is not None and not isinstance(self.metavar, str):
             raise ConfigurationError("Param.metavar must be a string or None")
+
+        if self.default_text is not None:
+            if not isinstance(self.default_text, str):
+                raise ConfigurationError("Param.default_text must be a string or None")
+
+            default_text = self.default_text.strip()
+            if not default_text:
+                raise ConfigurationError("Param.default_text must not be empty")
+
+            self.default_text = default_text
 
         self.kind = kind
         self.flags = flags

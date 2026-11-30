@@ -91,16 +91,25 @@ class ArgparseLayout(HelpLayout):
         return f"{description}{separator}{sentence}{terminal}"
 
     @classmethod
-    def _with_default_sentence(cls, description: str, has_default: bool, default: Any) -> str:
+    def _with_default_sentence(
+        cls,
+        description: str,
+        has_default: bool,
+        default: Any,
+        *,
+        default_text: str | None = None,
+    ) -> str:
         if not has_default:
             return description
 
-        default_text = format_default_for_help(default)
+        rendered_default = (
+            default_text if default_text is not None else format_default_for_help(default)
+        )
 
-        if cls._description_mentions_same_default(description, default_text):
+        if cls._description_mentions_same_default(description, rendered_default):
             return description
 
-        return cls._append_sentence(description, f"Defaults to {default_text}")
+        return cls._append_sentence(description, f"Defaults to {rendered_default}")
 
     @classmethod
     def _with_choices_sentence(
@@ -132,7 +141,12 @@ class ArgparseLayout(HelpLayout):
         has_default = self._arg_has_default(arg)
         default_value = arg.argument_default.value
 
-        return self._with_default_sentence(description, has_default, default_value)
+        return self._with_default_sentence(
+            description,
+            has_default,
+            default_value,
+            default_text=self._format_default_for_help(arg) if has_default else None,
+        )
 
 
 __all__ = [

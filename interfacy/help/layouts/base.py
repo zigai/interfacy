@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal
 
 from objinspect import Class, Function, Method
-from stdl.st import TextStyle, with_style
+from stdl.st import TextStyle
 
 from interfacy.common.terminal import get_terminal_width
 from interfacy.declarations.sorting import (
@@ -22,6 +22,7 @@ from interfacy.help.layouts.arguments import (
     build_styled_columns,
     default_column_texts,
     enum_matches,
+    format_argument_default,
     format_argument_row,
     format_choice,
     has_help_default,
@@ -43,7 +44,7 @@ from interfacy.help.layouts.commands import (
     render_command_listing,
 )
 from interfacy.help.sorting import sort_command_list, sort_option_arguments
-from interfacy.help.style import HelpStyle
+from interfacy.help.style import HelpStyle, apply_style
 
 if TYPE_CHECKING:  # pragma: no cover
     from interfacy.schema import Argument, Command
@@ -110,7 +111,7 @@ class HelpLayout:
 
     required_indicator_pos: Literal["left", "right"] = "right"
     min_ljust: int = 19
-    command_indent: int = 3
+    command_indent: int = 2
     command_group_spacing: int = 1
 
     format_option: str | None = None
@@ -332,7 +333,7 @@ class HelpLayout:
         return type_for_argument_help(arg)
 
     def _style_flag_token(self, flag: str, style: TextStyle) -> str:
-        return with_style(flag, style)
+        return apply_style(flag, style)
 
     def _build_styled_columns(
         self, flag_short: str, flag_long: str, flag: str, is_option: bool
@@ -371,6 +372,10 @@ class HelpLayout:
     @staticmethod
     def _arg_has_default(arg: "Argument") -> bool:
         return has_help_default(arg)
+
+    @staticmethod
+    def _format_default_for_help(arg: "Argument") -> str:
+        return format_argument_default(arg)
 
     def _get_primary_boolean_flag_from_argument(self, arg: "Argument") -> str:
         return primary_boolean_flag(arg)

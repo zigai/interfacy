@@ -2,6 +2,9 @@ from dataclasses import dataclass
 
 from stdl.st import TextStyle
 
+PLAIN_TEXT = TextStyle()
+WHITE_TEXT = TextStyle(color="white")
+
 
 @dataclass(kw_only=True)
 class InterfacyColors:
@@ -14,7 +17,7 @@ class InterfacyColors:
     type_operator: TextStyle = TextStyle(color="white")
     type_literal: TextStyle = TextStyle(color="yellow")
     default: TextStyle = TextStyle(color="light_blue")
-    description: TextStyle = TextStyle(color="white")
+    description: TextStyle = PLAIN_TEXT
     string: TextStyle = TextStyle(color="yellow")
     extra_data: TextStyle = TextStyle(color="gray")
     flag_short: TextStyle = TextStyle(color="white")
@@ -27,27 +30,24 @@ class InterfacyColors:
     command_name_style: TextStyle | None = None
 
 
-WHITE_TEXT = TextStyle(color="white")
-
-
 @dataclass(kw_only=True)
 class NoColor(InterfacyColors):
     """Color theme that renders help output without accent colors."""
 
-    type: TextStyle = WHITE_TEXT
-    type_keyword: TextStyle = WHITE_TEXT
-    type_bracket: TextStyle = WHITE_TEXT
-    type_punctuation: TextStyle = WHITE_TEXT
-    type_operator: TextStyle = WHITE_TEXT
-    type_literal: TextStyle = WHITE_TEXT
-    default: TextStyle = WHITE_TEXT
-    description: TextStyle = WHITE_TEXT
-    string: TextStyle = WHITE_TEXT
-    extra_data: TextStyle = WHITE_TEXT
+    type: TextStyle = PLAIN_TEXT
+    type_keyword: TextStyle = PLAIN_TEXT
+    type_bracket: TextStyle = PLAIN_TEXT
+    type_punctuation: TextStyle = PLAIN_TEXT
+    type_operator: TextStyle = PLAIN_TEXT
+    type_literal: TextStyle = PLAIN_TEXT
+    default: TextStyle = PLAIN_TEXT
+    description: TextStyle = PLAIN_TEXT
+    string: TextStyle = PLAIN_TEXT
+    extra_data: TextStyle = PLAIN_TEXT
 
-    flag_short: TextStyle = WHITE_TEXT
-    flag_long: TextStyle = WHITE_TEXT
-    flag_positional: TextStyle = WHITE_TEXT
+    flag_short: TextStyle = PLAIN_TEXT
+    flag_long: TextStyle = PLAIN_TEXT
+    flag_positional: TextStyle = PLAIN_TEXT
 
 
 @dataclass(kw_only=True)
@@ -61,7 +61,7 @@ class Aurora(InterfacyColors):
     type_operator: TextStyle = TextStyle(color="white")
     type_literal: TextStyle = TextStyle(color="yellow")
     default: TextStyle = TextStyle(color="light_magenta")
-    description: TextStyle = TextStyle(color="white")
+    description: TextStyle = PLAIN_TEXT
     string: TextStyle = TextStyle(color="yellow")
     extra_data: TextStyle = TextStyle(color="gray")
     flag_short: TextStyle = TextStyle(color="light_cyan")
@@ -80,7 +80,7 @@ class ClapColors(InterfacyColors):
     type_operator: TextStyle = TextStyle(color="white")
     type_literal: TextStyle = TextStyle(color="cyan")
     default: TextStyle = TextStyle(color="cyan")
-    description: TextStyle = TextStyle(color="white")
+    description: TextStyle = PLAIN_TEXT
     string: TextStyle = TextStyle(color="cyan")
     extra_data: TextStyle = TextStyle(color="white")
 
@@ -98,6 +98,7 @@ class ClapColors(InterfacyColors):
 
 
 __all__ = [
+    "PLAIN_TEXT",
     "WHITE_TEXT",
     "Aurora",
     "ClapColors",

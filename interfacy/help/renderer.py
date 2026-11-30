@@ -7,7 +7,7 @@ from contextlib import contextmanager
 from dataclasses import replace
 from typing import Any, TextIO
 
-from stdl.st import ansi_len, with_style
+from stdl.st import ansi_len
 
 from interfacy.common.terminal import get_terminal_width
 from interfacy.declarations.executable_flags import ExecutableFlag
@@ -21,6 +21,7 @@ from interfacy.help.content import (
 )
 from interfacy.help.layouts import HelpLayout
 from interfacy.help.layouts.arguments import argument_metavar
+from interfacy.help.style import apply_style
 from interfacy.help.wrapping import wrap_usage_parts
 from interfacy.schema.nodes import (
     Argument,
@@ -277,6 +278,15 @@ class SchemaHelpRenderer:
 
             options_with_help = [*([help_arg] if help_arg is not None else []), *options]
             all_arguments = [*positionals, *options_with_help]
+            if all_arguments and not layout._use_template_layout():
+                base_position = (
+                    layout.help_position if isinstance(layout.help_position, int) else 32
+                )
+                widest_flag = max(
+                    ansi_len(layout._adaptive_argument_flag(argument)) for argument in all_arguments
+                )
+                layout.help_position = max(base_position, widest_flag + 2)
+
             positionals_section = self._render_argument_section(
                 "positional arguments", positionals, aligned_arguments=all_arguments
             )
@@ -625,20 +635,13 @@ class SchemaHelpRenderer:
     def _get_usage_prefix(self, *, stream: TextIO | None = None) -> str:
         layout = self.layout
         prefix = layout.usage_prefix or "usage: "
-        usage_style = layout.style.usage_style
-        if usage_style is not None:
-            prefix = with_style(prefix, usage_style, stream=stream)
-
-        return prefix
+        return apply_style(prefix, layout.style.usage_style, stream=stream)
 
     def _normalize_prog(self, prog: str) -> str:
         return _USAGE_PREFIX_RE.sub("", prog).strip()
 
     def _style_usage_text(self, text: str, *, stream: TextIO | None = None) -> str:
-        if self.layout.style.usage_text_style is not None:
-            return with_style(text, self.layout.style.usage_text_style, stream=stream)
-
-        return text
+        return apply_style(text, self.layout.style.usage_text_style, stream=stream)
 
     def _style_section_heading(self, heading: str) -> str:
         layout = self.layout
@@ -649,10 +652,7 @@ class SchemaHelpRenderer:
             if mapped:
                 heading = mapped
 
-        if layout.style.section_heading_style is not None:
-            heading = with_style(heading, layout.style.section_heading_style)
-
-        return heading + ":"
+        return apply_style(heading, layout.style.section_heading_style) + ":"
 
     def _indent(self, text: str, width: int = 2) -> str:
         prefix = " " * width

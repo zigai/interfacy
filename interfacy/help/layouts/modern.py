@@ -1,10 +1,9 @@
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
-from stdl.st import with_style
-
 from interfacy.help.layouts.arguments import argument_help_text
 from interfacy.help.layouts.default import InterfacyLayout
+from interfacy.help.style import apply_style
 
 if TYPE_CHECKING:  # pragma: no cover
     from interfacy.schema import Argument
@@ -43,10 +42,10 @@ class Modern(InterfacyLayout):
             else:
                 pad_count = self.pos_flag_width + 2
 
-            arrow = with_style("↳", self.style.extra_data)
-            details_text = with_style(" | ", self.style.extra_data).join(detail_parts)
+            arrow = apply_style("↳", self.style.extra_data)
+            details_text = apply_style(" | ", self.style.extra_data).join(detail_parts)
             if not raw_description.strip():
-                inline_arrow = with_style("→", self.style.extra_data)
+                inline_arrow = apply_style("→", self.style.extra_data)
                 values["details"] = f"{inline_arrow} {details_text}"
             else:
                 values["details"] = "\n" + (" " * pad_count) + f"{arrow} " + details_text

@@ -3,8 +3,9 @@
 import re
 from typing import TYPE_CHECKING
 
-from stdl.st import ansi_len, with_style
+from stdl.st import ansi_len
 
+from interfacy.help.style import apply_style
 from interfacy.help.wrapping import wrap_overwide_line, wrap_plain_words
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -186,15 +187,15 @@ def apply_description_wrapping(
     wrapped = wrap_plain_words(raw_description, wrap_width)
 
     if wrapped and not skip_wrap:
-        styled_lines = [with_style(wrapped[0], style.description)]
+        styled_lines = [apply_style(wrapped[0], style.description)]
         styled_lines.extend(
-            cont_indent + with_style(line, style.description) for line in wrapped[1:]
+            cont_indent + apply_style(line, style.description) for line in wrapped[1:]
         )
         values["description"] = "\n".join(styled_lines)
 
     if default_overflow:
-        arrow = with_style("→", style.extra_data)
-        label = with_style("default:", style.extra_data)
+        arrow = apply_style("→", style.extra_data)
+        label = apply_style("default:", style.extra_data)
         overflow_line = f"{arrow} {label} {default_overflow}"
         if values["description"]:
             values["description"] = f"{values['description']}\n{cont_indent}{overflow_line}"

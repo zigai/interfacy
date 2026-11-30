@@ -4,10 +4,9 @@ from typing import TYPE_CHECKING, Literal
 from stdl.st import TextStyle, ansi_len, with_style
 
 from interfacy.help.colors import ClapColors
-from interfacy.help.formatting import format_default_for_help
 from interfacy.help.layouts.arguments import format_metavar_token, positional_metavar
 from interfacy.help.layouts.base import HelpLayout
-from interfacy.help.style import HelpStyle
+from interfacy.help.style import HelpStyle, has_style
 
 if TYPE_CHECKING:  # pragma: no cover
     from interfacy.schema import Argument
@@ -59,23 +58,32 @@ class ClapLayout(HelpLayout):
     def _positional_metavar(self, arg: "Argument") -> str:
         return positional_metavar(arg, dashify=self.dashify_metavar)
 
+    def _style_token(self, text: str, style: TextStyle | None) -> str:
+        if not has_style(style) or style is None:
+            return text
+
+        return with_style(text, style)
+
     def _style_flag_token(self, flag: str, style: TextStyle) -> str:
         if not flag:
             return ""
 
         if " " not in flag or not flag.startswith("-"):
-            return with_style(flag, style)
+            return self._style_token(flag, style)
 
         head, separator, tail = flag.partition(" <")
         if not separator:
             head, separator, tail = flag.partition(" (")
 
         if not separator:
-            return with_style(flag, style)
+            return self._style_token(flag, style)
 
         placeholder_style = self.style.placeholder_style or self.style.flag_long
 
-        return f"{with_style(head, style)} {with_style(separator[1:] + tail, placeholder_style)}"
+        return (
+            f"{self._style_token(head, style)} "
+            f"{self._style_token(separator[1:] + tail, placeholder_style)}"
+        )
 
     def _apply_clap_spacing(self, values: dict[str, str]) -> dict[str, str]:
         desc = values.get("description", "")
@@ -116,16 +124,14 @@ class ClapLayout(HelpLayout):
         parts: list[str] = []
         if arg.choices:
             values = ", ".join(
-                with_style(self._format_choice_for_help(choice), self.style.string)
+                self._style_token(self._format_choice_for_help(choice), self.style.string)
                 for choice in arg.choices
             )
             parts.append(f"[{self.choices_label_text} {values}]")
 
         if self._arg_has_default(arg):
-            label = with_style(self.default_label_text, self.style.extra_data)
-            value = with_style(
-                format_default_for_help(arg.argument_default.value), self.style.default
-            )
+            label = self._style_token(self.default_label_text, self.style.extra_data)
+            value = self._style_token(self._format_default_for_help(arg), self.style.default)
             parts.append(f"[{label} {value}]")
 
         return " " + " ".join(parts) if parts else ""
@@ -134,13 +140,12 @@ class ClapLayout(HelpLayout):
         return self._apply_clap_spacing(super()._build_values_from_argument(arg))
 
     def _format_commands_title(self) -> str:
-        if self.style.section_heading_style is not None:
-            return with_style(self.commands_title, self.style.section_heading_style)
-
-        return self.commands_title
+        return self._style_token(self.commands_title, self.style.section_heading_style)
 
     def _format_command_name_for_help(self, command_name: str) -> str:
-        return with_style(command_name, self.style.command_name_style or self.style.flag_long)
+        return self._style_token(
+            command_name, self.style.command_name_style or self.style.flag_long
+        )
 
 
 __all__ = [
