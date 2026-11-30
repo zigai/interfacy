@@ -2,7 +2,7 @@ from typing import Literal
 
 import pytest
 
-from interfacy import Interfacy
+from interfacy import CommandGroup, Interfacy
 from interfacy.common.terminal import strip_ansi
 from interfacy.help import InterfacyLayout
 from tests.fixtures.classes import TextTools
@@ -160,3 +160,31 @@ def test_class_subcommands_preserve_declaration_order_by_default(
 
     assert _command_rows(help_text) == ["zebra", "alpha", "middle", "repeat-value"]
     assert parser.invoke(args=["repeat-value"]) == "m"
+
+
+@pytest.mark.parametrize("backend", ["argparse", "click"])
+def test_command_group_preserves_interleaved_command_and_subgroup_insert_order(
+    backend: Literal["argparse", "click"],
+) -> None:
+    if backend == "click":
+        pytest.importorskip("click")
+
+    def attach() -> None:
+        """Attach files."""
+
+    def doctor() -> None:
+        """Check setup."""
+
+    settings = CommandGroup("config", description="Manage configuration.")
+    settings.add_command(lambda: None, name="init")
+
+    root = CommandGroup("tool", description="Tool root.")
+    root.add_command(attach)
+    root.add_group(settings)
+    root.add_command(doctor)
+
+    parser = Interfacy(backend=backend, help_subcommand_sort=["insert_order"])
+    parser.add_group(root)
+    help_text = render_help(parser)
+
+    assert _command_rows(help_text) == ["attach", "config", "doctor"]

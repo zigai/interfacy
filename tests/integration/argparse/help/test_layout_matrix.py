@@ -383,9 +383,9 @@ def test_usage_subcommand_choices_show_canonical_names_without_aliases(
             argparse_req_pos,
         )
     )
-    assert "{nested-tools,cache-prune}" in help_text
-    assert "{nested-tools,nested,cache-prune,prune}" not in help_text
-    assert "{nested-tools,cache-prune,prune}" not in help_text
+    assert "{cache-prune,nested-tools}" in help_text
+    assert "{cache-prune,prune,nested-tools,nested}" not in help_text
+    assert "{cache-prune,prune,nested-tools}" not in help_text
 
 
 def test_argparse_layout_root_commands_rows_do_not_include_choices_header_line(

@@ -57,6 +57,7 @@ class CommandGroup:
         self.aliases = tuple(aliases) if aliases else ()
         self._commands: dict[str, CommandEntry] = {}
         self._subgroups: dict[str, SubgroupEntry] = {}
+        self._child_order: list[str] = []
         self._group_args_source: type | Callable[..., Any] | None = None
 
     def add_command(
@@ -139,6 +140,7 @@ class CommandGroup:
             options=options,
         )
         self._commands[cmd_name] = entry
+        self._child_order.append(cmd_name)
 
         return self
 
@@ -162,6 +164,7 @@ class CommandGroup:
         self._ensure_unique_child_name(group_name)
         options = CommandOptions(help_group=help_group, executable_flags=executable_flags or ())
         self._subgroups[group_name] = SubgroupEntry(group=group, options=options)
+        self._child_order.append(group_name)
 
         return self
 
@@ -190,6 +193,29 @@ class CommandGroup:
     def subgroup_entries(self) -> dict[str, SubgroupEntry]:
         """Return subgroup entries with associated metadata."""
         return dict(self._subgroups)
+
+    @property
+    def ordered_children(self) -> tuple[tuple[str, CommandEntry | SubgroupEntry], ...]:
+        """Return commands and subgroups in the order they were added."""
+        ordered: list[tuple[str, CommandEntry | SubgroupEntry]] = []
+        seen: set[str] = set()
+        for name in self._child_order:
+            if name in self._subgroups:
+                ordered.append((name, self._subgroups[name]))
+                seen.add(name)
+            elif name in self._commands:
+                ordered.append((name, self._commands[name]))
+                seen.add(name)
+
+        for name, subgroup_entry in self._subgroups.items():
+            if name not in seen:
+                ordered.append((name, subgroup_entry))
+
+        for name, command_entry in self._commands.items():
+            if name not in seen:
+                ordered.append((name, command_entry))
+
+        return tuple(ordered)
 
     @property
     def has_subgroups(self) -> bool:

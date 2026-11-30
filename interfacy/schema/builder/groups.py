@@ -6,7 +6,7 @@ from typing import Any
 
 from objinspect import Class, Function, Method, inspect
 
-from interfacy.declarations.groups import CommandEntry, CommandGroup
+from interfacy.declarations.groups import CommandEntry, CommandGroup, SubgroupEntry
 from interfacy.declarations.options import DEFAULT_COMMAND_OPTIONS, CommandOptions
 from interfacy.declarations.params import Param, merge_params
 from interfacy.exceptions import DuplicateCommandError, InvalidCommandError
@@ -121,23 +121,24 @@ class GroupBuilder:
         subcommands: dict[str, Command] = {}
         translated_child_names: set[str] = set()
 
-        for name, subgroup_entry in group.subgroup_entries.items():
-            sub_cli_name = self._register_child(
-                translated_child_names,
-                name,
-                subgroup_entry.group.aliases,
-            )
-            subcommands[sub_cli_name] = self.group_command(
-                subgroup_entry.group,
-                current_path,
-                parent_settings=settings,
-                options=subgroup_entry.options,
-            )
+        for name, child in group.ordered_children:
+            if isinstance(child, SubgroupEntry):
+                sub_cli_name = self._register_child(
+                    translated_child_names,
+                    name,
+                    child.group.aliases,
+                )
+                subcommands[sub_cli_name] = self.group_command(
+                    child.group,
+                    current_path,
+                    parent_settings=settings,
+                    options=child.options,
+                )
+                continue
 
-        for name, entry in group.commands.items():
-            sub_cli_name = self._register_child(translated_child_names, name, entry.aliases)
+            sub_cli_name = self._register_child(translated_child_names, name, child.aliases)
             subcommands[sub_cli_name] = self.entry_command(
-                entry,
+                child,
                 current_path,
                 parent_settings=settings,
             )
