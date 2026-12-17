@@ -8,6 +8,11 @@ from interfacy.declarations.settings import BackendName
 from interfacy.exceptions import ParseDiagnostic
 from interfacy.plugins.descriptors import SchemaDescriptor
 from interfacy.plugins.freeze import freeze
+from interfacy.schema.nodes import Command
+
+
+def _noop_register_injected_type(typ: type[Any]) -> None:
+    del typ
 
 
 @dataclass(slots=True)
@@ -17,6 +22,11 @@ class ConfigureContext:
     backend: BackendName
     metadata: Mapping[str, Any]
     register_type_parser: Callable[[type[Any], Callable[[str], Any]], None] = field(
+        compare=False,
+        repr=False,
+    )
+    register_injected_type: Callable[[type[Any]], None] = field(
+        default=_noop_register_injected_type,
         compare=False,
         repr=False,
     )
@@ -44,6 +54,11 @@ class SchemaTransformContext:
 
     backend: BackendName
     metadata: Mapping[str, Any]
+    build_command: Callable[..., Command] | None = field(
+        default=None,
+        compare=False,
+        repr=False,
+    )
 
     def __post_init__(self) -> None:
         self.metadata = freeze(self.metadata)
@@ -58,11 +73,14 @@ class AfterParseContext:
     schema: SchemaDescriptor
     args: tuple[str, ...]
     namespace: Mapping[str, Any]
+    supplied: Mapping[str, Any] | None = None
 
     def __post_init__(self) -> None:
         self.metadata = freeze(self.metadata)
         self.args = tuple(self.args)
         self.namespace = freeze(self.namespace)
+        if self.supplied is not None:
+            self.supplied = freeze(self.supplied)
 
 
 @dataclass(slots=True)
@@ -105,11 +123,14 @@ class ExecuteContext:
     schema: SchemaDescriptor
     args: tuple[str, ...]
     namespace: Mapping[str, Any]
+    supplied: Mapping[str, Any] | None = None
 
     def __post_init__(self) -> None:
         self.metadata = freeze(self.metadata)
         self.args = tuple(self.args)
         self.namespace = freeze(self.namespace)
+        if self.supplied is not None:
+            self.supplied = freeze(self.supplied)
 
 
 @dataclass(slots=True)

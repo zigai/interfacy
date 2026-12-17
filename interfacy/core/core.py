@@ -194,6 +194,7 @@ class InterfacyCore:
         self.plugin_manager = PluginManager()
         self.compiler = ParserCompiler(backend, self.adapter, self.plugin_manager)
         self.last_schema: ParserSchema | None = None
+        self._injected_types: set[type[Any]] = set()
         self._install(settings, components)
 
         for plugin in settings.plugins or ():
@@ -217,12 +218,14 @@ class InterfacyCore:
 
     def add_plugin(self, plugin: InterfacyPlugin) -> InterfacyPlugin:
         staged_type_parser = deepcopy(self.type_parser)
+        staged_injected_types = set(self._injected_types)
         registered = self.plugin_manager.add(
             plugin,
             ConfigureContext(
                 backend=self.backend,
                 metadata=self.metadata,
                 register_type_parser=staged_type_parser.add,
+                register_injected_type=staged_injected_types.add,
             ),
             BackendPluginContext(
                 backend=self.backend,
@@ -232,6 +235,7 @@ class InterfacyCore:
         )
         self.type_parser.parsers.clear()
         self.type_parser.parsers.update(staged_type_parser.parsers)
+        self._injected_types.update(staged_injected_types)
         self.compiler.invalidate()
 
         return registered
@@ -242,6 +246,10 @@ class InterfacyCore:
         parser: Callable[[str], Any],
     ) -> None:
         self.type_parser.add(typ, parser)
+        self.compiler.invalidate()
+
+    def add_injected_type(self, typ: type[Any]) -> None:
+        self._injected_types.add(typ)
         self.compiler.invalidate()
 
     def apply_setup(self, **changes: Any) -> None:
@@ -266,10 +274,12 @@ class InterfacyCore:
         )
         type_parser = components.type_parser
         staged_type_parser = deepcopy(type_parser) if additions else type_parser
+        staged_injected_types = set(self._injected_types)
         configure_context = ConfigureContext(
             backend=self.backend,
             metadata=self.metadata,
             register_type_parser=staged_type_parser.add,
+            register_injected_type=staged_injected_types.add,
         )
         backend_context = BackendPluginContext(
             backend=self.backend,
@@ -284,6 +294,7 @@ class InterfacyCore:
         if additions:
             type_parser.parsers.clear()
             type_parser.parsers.update(staged_type_parser.parsers)
+            self._injected_types.update(staged_injected_types)
 
         self._install(prepared.settings, components)
         self.plugin_manager.commit_additions(additions)
@@ -485,6 +496,7 @@ class InterfacyCore:
                     schema=SchemaDescriptor.from_schema(schema),
                     args=normalized_args,
                     namespace=current,
+                    supplied=supplied,
                 ),
                 namespace,
             )
@@ -634,12 +646,63 @@ class InterfacyCore:
         context = SchemaTransformContext(
             backend=self.backend,
             metadata=self.metadata,
+            build_command=self._make_plugin_command_builder(builder),
         )
         schema = self.plugin_manager.transform_schema(context, schema)
         schema = builder.finalize(schema)
         self.last_schema = schema
 
         return schema
+
+    def _make_plugin_command_builder(
+        self,
+        builder: ParserSchemaBuilder,
+    ) -> Callable[..., Command]:
+        def build_command(
+            target: CommandTarget,
+            *,
+            name: str | None = None,
+            description: str | None = None,
+            aliases: Sequence[str] | None = None,
+            options: CommandOptions = DEFAULT_COMMAND_OPTIONS,
+        ) -> Command:
+            if isinstance(target, CommandGroup):
+                canonical = self.flag_strategy.command_translator.translate(name or target.name)
+                combined_aliases = list(aliases or ())
+                combined_aliases.extend(
+                    alias for alias in target.aliases if alias not in combined_aliases
+                )
+                built = builder.build_from_group(
+                    target,
+                    canonical_name=canonical,
+                    options=options,
+                )
+                built.aliases = tuple(
+                    self.flag_strategy.command_translator.translate(alias)
+                    for alias in combined_aliases
+                )
+
+                if description is not None:
+                    built.raw_description = description
+
+                built.group_source = target
+
+                return built
+
+            inspected = inspect_command_target(target, self.settings, options)
+            canonical = self.flag_strategy.command_translator.translate(name or inspected.name)
+            translated_aliases = tuple(
+                self.flag_strategy.command_translator.translate(alias) for alias in (aliases or ())
+            )
+            return builder.build_command_spec_for(
+                inspected,
+                canonical_name=canonical,
+                description=description,
+                aliases=translated_aliases,
+                options=options,
+            )
+
+        return build_command
 
     def _add_deferred(
         self,
@@ -879,6 +942,7 @@ class InterfacyCore:
             abbreviation_gen=self.abbreviation_gen,
             help_option_sort_effective=list(self.help_layout.help_option_sort_rules),
             help_subcommand_sort_effective=list(self.help_layout.help_subcommand_sort_rules),
+            injected_types=frozenset(self._injected_types),
         )
 
     def _execute_context(self, invocation: InvocationInput) -> ExecuteContext:
@@ -888,6 +952,7 @@ class InterfacyCore:
             schema=SchemaDescriptor.from_schema(invocation.schema),
             args=invocation.args,
             namespace=invocation.namespace,
+            supplied=invocation.supplied,
         )
 
 

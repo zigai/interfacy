@@ -57,7 +57,7 @@ class SchemaRunner:
 
             return self.run_command(command, self.namespace)
 
-        return self.run_multiple(commands)
+        return self.run_multiple()
 
     async def run_async(self) -> Any:
         """Execute commands and await an asynchronous command result."""
@@ -217,16 +217,8 @@ class SchemaRunner:
 
         return self._resolve_result(result)
 
-    def run_multiple(
-        self,
-        commands: dict[str, Command],  # noqa: ARG002 - uniform runner API
-    ) -> Any:
-        """
-        Execute one of multiple registered commands.
-
-        Args:
-            commands (dict[str, Command]): Command mapping by canonical name.
-        """
+    def run_multiple(self) -> Any:
+        """Execute one of multiple registered commands."""
         command_name = self.namespace[self.COMMAND_KEY]
         command = self.context.get_command_by_cli_name(command_name)
         args = self.namespace.get(command.canonical_name, {})
@@ -444,7 +436,7 @@ class SchemaRunner:
         cls.is_initialized = False
         cls.instance = None
 
-        init_args = self._extract_init_args(args, command.initializer)
+        init_args = self._extract_init_args(args, command.initializer, cls.init_method)
         if init_args:
             assert cls.init_method
             init_a, init_kw = self._build_call_args(cls.init_method, init_args)
@@ -537,9 +529,13 @@ class SchemaRunner:
         self,
         args: dict[str, Any],
         initializer: list[Argument],
+        init_method: Method | None = None,
     ) -> dict[str, Any]:
         """Extract arguments belonging to this level's initializer."""
         param_names = {arg.is_expanded_from or arg.name for arg in initializer}
+        if init_method is not None:
+            param_names |= {param.name for param in init_method.params}
+
         return {k: v for k, v in args.items() if k in param_names}
 
     def _execute_leaf(
@@ -575,21 +571,28 @@ class SchemaRunner:
         raise InvalidCommandError(command.canonical_name)
 
     @staticmethod
-    def _append_call_arg(
+    def _append_call_arg(  # noqa: C901
         kind: inspect._ParameterKind,
         name: str,
         args: dict[str, Any],
         positional: list[Any],
         keyword: dict[str, Any],
         positional_names: frozenset[str],
+        *,
+        force_keyword: bool = False,
     ) -> None:
         if name not in args:
             return
 
         val = args[name]
         match kind:
-            case inspect.Parameter.POSITIONAL_ONLY | inspect.Parameter.POSITIONAL_OR_KEYWORD:
+            case inspect.Parameter.POSITIONAL_ONLY:
                 positional.append(val)
+            case inspect.Parameter.POSITIONAL_OR_KEYWORD:
+                if force_keyword:
+                    keyword[name] = val
+                else:
+                    positional.append(val)
             case inspect.Parameter.VAR_POSITIONAL:
                 if val:
                     positional.extend(val) if isinstance(val, (list, tuple)) else positional.append(
@@ -619,7 +622,12 @@ class SchemaRunner:
             if param.kind is inspect.Parameter.POSITIONAL_OR_KEYWORD
         )
 
+        use_keyword = False
         for param in callable_obj.params:
+            if param.kind is inspect.Parameter.POSITIONAL_OR_KEYWORD and param.name not in args:
+                use_keyword = True
+                continue
+
             self._append_call_arg(
                 param.kind,
                 param.name,
@@ -627,6 +635,7 @@ class SchemaRunner:
                 positional_args,
                 keyword_args,
                 positional_names,
+                force_keyword=use_keyword,
             )
 
         return positional_args, keyword_args

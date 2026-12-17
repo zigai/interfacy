@@ -51,6 +51,7 @@ def schema_build_context(
     abbreviation_gen: AbbreviationGenerator,
     help_option_sort_effective: list[HelpOptionSortRule],
     help_subcommand_sort_effective: list[HelpSubcommandSortRule],
+    injected_types: frozenset[type[Any]] = frozenset(),
 ) -> SchemaBuildContext:
     """Collect the core state the schema builder reads."""
     return SchemaBuildContext(
@@ -89,6 +90,7 @@ def schema_build_context(
         help_subcommand_sort_effective=list(help_subcommand_sort_effective),
         bool_negative_prefix=settings.bool_negative_prefix,
         help_flags=tuple(settings.help_flags),
+        injected_types=injected_types,
     )
 
 

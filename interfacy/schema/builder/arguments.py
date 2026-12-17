@@ -84,7 +84,11 @@ class ArgumentBuilder:
         flag_state = FlagAllocationState()
         fallback_descriptions = descriptions or {}
         claimed_keys = [
-            declared_flag_keys(self.translate_parameter_name(param.name), params.get(param.name))
+            []
+            if _is_injected_parameter(param, self.context.injected_types)
+            else declared_flag_keys(
+                self.translate_parameter_name(param.name), params.get(param.name)
+            )
             for param in parameters
         ]
         arguments: list[Argument] = []
@@ -121,6 +125,7 @@ class ArgumentBuilder:
         return [
             key
             for param in parameters
+            if not _is_injected_parameter(param, self.context.injected_types)
             for key in declared_flag_keys(
                 self.translate_parameter_name(param.name), params.get(param.name)
             )
@@ -166,6 +171,9 @@ class ArgumentBuilder:
             param = var_keyword_mapping_parameter(param)
 
         annotation = normalize_parameter_annotation(param.type)
+
+        if _is_injected_parameter(param, self.context.injected_types):
+            return []
 
         if declared_param is not None:
             if annotation is bool:
@@ -549,6 +557,20 @@ def argument_cardinality(
     minimum = 0 if kind is ArgumentKind.POSITIONAL and not required else 1
 
     return ValueCardinality(minimum, 1, 1)
+
+
+def _is_injected_parameter(param: Parameter, injected_types: frozenset[type[Any]]) -> bool:
+    if not injected_types or not param.is_typed:
+        return False
+
+    annotation = normalize_parameter_annotation(param.type)
+    if isinstance(annotation, str):
+        base_name = simplified_type_name(annotation).removesuffix("?")
+        return any(typ.__name__ == base_name for typ in injected_types)
+
+    unwrapped, _ = unwrap_optional(annotation)
+
+    return isinstance(unwrapped, type) and unwrapped in injected_types
 
 
 def _wrap_validated_parser(

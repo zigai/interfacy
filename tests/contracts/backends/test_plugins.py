@@ -677,3 +677,103 @@ def test_embedded_missing_command_does_not_render_help(backend, capsys):
 
     assert failure.value.diagnostic.kind == "missing_subcommand"
     assert capsys.readouterr() == ("", "")
+
+
+@pytest.mark.parametrize("backend", ["argparse", "click"])
+def test_supplied_exposed_on_after_parse_and_execute_contexts(backend: str) -> None:
+    if backend == "click":
+        pytest.importorskip("click")
+
+    seen: dict[str, Any] = {}
+
+    class CaptureSuppliedPlugin(InterfacyPlugin):
+        name = "capture_supplied"
+
+        def after_parse(self, context: AfterParseContext, namespace: dict[str, Any]):
+            seen["after_parse"] = dict(context.supplied or {})
+            return namespace
+
+        def wrap_execute(self, context, call_next):
+            seen["execute"] = dict(context.supplied or {})
+            return call_next()
+
+    def serve(host: str = "127.0.0.1", port: int = 8080) -> tuple[str, int]:
+        return host, port
+
+    cli = Interfacy(backend=backend, print_result=False, plugins=[CaptureSuppliedPlugin()])
+    cli.add_command(serve)
+    assert cli.invoke(args=["--port", "9000"]) == ("127.0.0.1", 9000)
+    assert seen["after_parse"] == {"port": 9000}
+    assert seen["execute"] == {"port": 9000}
+
+
+@pytest.mark.parametrize("backend", ["argparse", "click"])
+def test_injected_type_and_plugin_build_command_work_for_functions_and_classes(
+    backend: str,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    if backend == "click":
+        pytest.importorskip("click")
+
+    from dataclasses import dataclass
+
+    from interfacy import CommandGroup
+
+    @dataclass
+    class InjectedCfg:
+        host: str = "127.0.0.1"
+
+    class InjectPlugin(InterfacyPlugin):
+        name = "inject_cfg"
+
+        def configure(self, context):
+            context.register_injected_type(InjectedCfg)
+
+        def transform_schema(self, context, schema):
+            if context.build_command is not None and "meta" not in schema.commands:
+                group = CommandGroup("meta", description="Meta commands")
+                group.add_command(lambda: "meta-ok", name="show")
+                schema.commands["meta"] = context.build_command(group)
+
+            return schema
+
+        def after_parse(self, context, namespace):
+            del context
+            cmd_name = namespace.get("command")
+            if cmd_name in {"run", "svc"}:
+                bucket = namespace.setdefault(cmd_name, {})
+                bucket["cfg"] = InjectedCfg(host="injected")
+
+            return namespace
+
+    def run(cfg: InjectedCfg, label: str = "default", count: int = 1) -> tuple[str, str, int]:
+        return cfg.host, label, count
+
+    class Svc:
+        def __init__(self, cfg: InjectedCfg, tag: str = "v1") -> None:
+            self.cfg = cfg
+            self.tag = tag
+
+        def info(self) -> tuple[str, str]:
+            return self.cfg.host, self.tag
+
+    cli = Interfacy(backend=backend, print_result=False, plugins=[InjectPlugin()])
+    cli.add_command(run)
+    cli.add_command(Svc, name="svc")
+
+    # Help must NOT expose --cfg.host or steal short flags
+    with pytest.raises(SystemExit) as help_exit:
+        cli.run(args=["run", "--help"])
+
+    assert help_exit.value.code == 0
+    run_help = capsys.readouterr().out
+    assert "--cfg" not in run_help
+
+    # Function invocation with skipped earlier POSITIONAL_OR_KEYWORD default (label) works
+    assert cli.invoke(args=["run", "--count", "3"]) == ("injected", "default", 3)
+
+    # Class __init__ receives injected cfg even though it is not in command.initializer
+    assert cli.invoke(args=["svc", "info"]) == ("injected", "v1")
+
+    # Plugin-added CommandGroup via context.build_command executes cleanly
+    assert cli.invoke(args=["meta", "show"]) == "meta-ok"

@@ -45,6 +45,7 @@ class SchemaBuildContext:
     bool_negative_prefix: str | None
     help_flags: tuple[str, ...]
     auto_short_flags: bool = True
+    injected_types: frozenset[type[Any]] = frozenset()
 
 
 @dataclass
