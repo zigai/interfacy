@@ -21,7 +21,7 @@ def test_root_help_lists_the_group_required_before_its_subcommands(
         parser.run(args=["--help"])
 
     assert exit_info.value.code == 0
-    usage = capsys.readouterr().out.splitlines()[0]
+    usage = " ".join(capsys.readouterr().out.split("\n\n", maxsplit=1)[0].split())
 
     assert " tools " in usage
     assert "{show}" in usage
