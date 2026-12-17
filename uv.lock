@@ -404,7 +404,7 @@ requires-dist = [
     { name = "furo", marker = "extra == 'docs'" },
     { name = "jinja2", marker = "extra == 'docs'", specifier = "==3.1.6" },
     { name = "myst-parser", marker = "extra == 'docs'", specifier = "==4.0.1" },
-    { name = "objinspect", specifier = ">=1.0.1" },
+    { name = "objinspect", specifier = ">=1.1.0" },
     { name = "platformdirs", specifier = ">=4.3.8" },
     { name = "setproctitle", specifier = ">=1.3.7" },
     { name = "sphinx", marker = "extra == 'docs'", specifier = "==8.0.2" },
@@ -690,16 +690,15 @@ wheels = [
 
 [[package]]
 name = "objinspect"
-version = "1.0.1"
+version = "1.1.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "docstring-parser" },
     { name = "stdl" },
-    { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/aa/8b/39fa0fa62e090b0c6ee9ba322b6d1c88d5a54107eddc97b3d1f6c564425c/objinspect-1.0.1.tar.gz", hash = "sha256:54193e9d568233082683e3e07ba30bdb493946493c0df28ddabf630a3aa08d16", size = 78432, upload-time = "2026-06-29T09:42:59.218Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/16/6d/68175ab5f89441af31aa46881a70f1b065fbc60542c94ac00edca7accd2f/objinspect-1.1.0.tar.gz", hash = "sha256:d3d81e5e0e88a6de151a6234f60c1f91a094391fe5154cb287dc2bb51bac95aa", size = 17933, upload-time = "2026-12-10T22:22:23.168Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/9e/f2/0f69025c14e63d27d9f93a895d5da5b24a2c15b8f504a905a0641609a76e/objinspect-1.0.1-py3-none-any.whl", hash = "sha256:8194dfe4ad32e12441482d99b3d59e64ec495ed212c0619c0428b6d6e1d1c86d", size = 20747, upload-time = "2026-06-29T09:42:58.154Z" },
+    { url = "https://files.pythonhosted.org/packages/03/b9/2c3a1c658690cf079d22ca1e79f91403b7e1f796e59e90b51a312f67778e/objinspect-1.1.0-py3-none-any.whl", hash = "sha256:00c4f87968880843edb552a96f4dbf2919bb20d3e1d7878e1e1936eb8ee2f38f", size = 20976, upload-time = "2026-12-10T22:22:22.29Z" },
 ]
 
 [[package]]

@@ -1,4 +1,3 @@
-
 [project]
 name = "interfacy"
 version = "0.12.0"
@@ -10,7 +9,7 @@ readme = "README.md"
 requires-python = ">=3.11.5"
 dependencies = [
     "stdl>=0.9.0",
-    "objinspect>=1.0.1",
+    "objinspect>=1.1.0",
     "strto>=0.2.9",
     "tomlkit>=0.12",
     "setproctitle>=1.3.7",
@@ -48,7 +47,6 @@ keywords = [
 
 [project.scripts]
 interfacy = "interfacy.cli.main:main"
-
 
 [project.optional-dependencies]
 full = ["argcomplete", "click>=8.3.1"]
