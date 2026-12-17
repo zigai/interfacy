@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from inspect import Parameter as InspectParameter
 from typing import Any
@@ -9,13 +9,14 @@ from objinspect import Parameter
 
 from interfacy.common.sentinels import MODEL_DEFAULT_UNSET
 from interfacy.declarations.params import BooleanMode, Param
-from interfacy.exceptions import ConfigurationError
+from interfacy.exceptions import ArgumentValidationError, ConfigurationError
 from interfacy.introspection.annotations import (
     is_bool_annotation,
     resolve_type_alias,
     simplified_type_name,
     var_keyword_mapping_parameter,
 )
+from interfacy.introspection.type_parsers import callable_type_name
 from interfacy.models import unwrap_optional
 from interfacy.naming.abbreviations import NoAbbreviations
 from interfacy.naming.flag_strategy import FlagAllocationState
@@ -163,9 +164,17 @@ class ArgumentBuilder:
 
         if param.kind == InspectParameter.VAR_KEYWORD:
             param = var_keyword_mapping_parameter(param)
+
         annotation = normalize_parameter_annotation(param.type)
-        if declared_param is not None and annotation is not bool:
-            validate_non_boolean_setting(param.name, declared_param)
+
+        if declared_param is not None:
+            if annotation is bool:
+                if declared_param.min is not None or declared_param.max is not None:
+                    raise ConfigurationError(
+                        f"Param.min and Param.max cannot configure boolean parameter '{param.name}'"
+                    )
+            else:
+                validate_non_boolean_setting(param.name, declared_param)
 
         if param.is_typed:
             model_type, is_optional_model = unwrap_optional(annotation)
@@ -336,6 +345,27 @@ class ArgumentBuilder:
                 display=display,
             )
 
+        if declared_param is not None and declared_param.hide_default and argument_default.is_set:
+            argument_default = ArgumentDefault.present(
+                argument_default.value,
+                suppress_parse_default=argument_default.suppress_parse_default,
+                suppress_help_default=True,
+                display=argument_default.display,
+            )
+
+        parser_func = state.parser_func
+        if declared_param is not None and (
+            declared_param.min is not None
+            or declared_param.max is not None
+            or declared_param.validator is not None
+        ):
+            parser_func = _wrap_validated_parser(
+                parser_func,
+                min_value=declared_param.min,
+                max_value=declared_param.max,
+                validator=declared_param.validator,
+            )
+
         return Argument(
             name=spec.name,
             display_name=translated_name,
@@ -347,7 +377,7 @@ class ArgumentBuilder:
             argument_default=argument_default,
             help=help_text if help_text is not None else spec.description,
             type=state.parsed_type,
-            parser=state.parser_func,
+            parser=parser_func,
             metavar=declared_param.metavar if declared_param is not None else None,
             boolean_behavior=state.boolean_behavior,
             choices=state.choices,
@@ -359,6 +389,10 @@ class ArgumentBuilder:
             original_model_type=original_model_type,
             parent_is_optional=parent_is_optional,
             model_default=model_default,
+            env=declared_param.env if declared_param is not None else None,
+            min_value=declared_param.min if declared_param is not None else None,
+            max_value=declared_param.max if declared_param is not None else None,
+            secret=declared_param.secret if declared_param is not None else False,
             value_plan=state.value_plan,
         )
 
@@ -515,6 +549,41 @@ def argument_cardinality(
     minimum = 0 if kind is ArgumentKind.POSITIONAL and not required else 1
 
     return ValueCardinality(minimum, 1, 1)
+
+
+def _wrap_validated_parser(
+    base_parser: Callable[[str], Any] | None,
+    *,
+    min_value: int | float | None,
+    max_value: int | float | None,
+    validator: Callable[[Any], Any] | None,
+) -> Callable[[str], Any]:
+    parse: Callable[[str], Any] = base_parser if base_parser is not None else str
+
+    def validated_parser(raw: str) -> Any:
+        value: Any = parse(raw)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            if min_value is not None and max_value is not None:
+                if value < min_value or value > max_value:
+                    raise ArgumentValidationError(f"must be between {min_value} and {max_value}")
+            elif min_value is not None and value < min_value:
+                raise ArgumentValidationError(f"must be >= {min_value}")
+            elif max_value is not None and value > max_value:
+                raise ArgumentValidationError(f"must be <= {max_value}")
+
+        if validator is not None:
+            try:
+                value = validator(value)
+            except ArgumentValidationError:
+                raise
+            except ValueError as exc:
+                raise ArgumentValidationError(*exc.args) from exc
+
+        return value
+
+    validated_parser.__name__ = callable_type_name(parse)
+
+    return validated_parser
 
 
 __all__ = [

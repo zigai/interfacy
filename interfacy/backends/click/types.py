@@ -6,7 +6,7 @@ from typing import Any
 import click
 
 from interfacy.backends.click.errors import ClickParseError, argument_label
-from interfacy.exceptions import ParseDiagnostic
+from interfacy.exceptions import ArgumentValidationError, ParseDiagnostic
 from interfacy.introspection.type_parsers import expected_value_description
 
 
@@ -23,15 +23,22 @@ class ClickFuncParamType(click.types.FuncParamType):
         if not isinstance(value, str):
             return value
 
+        detail: str | None = None
         try:
             return self.func(value)
+        except ArgumentValidationError as exc:
+            schema_arg = getattr(param, "interfacy_argument", None)
+            if not getattr(schema_arg, "secret", False):
+                detail = str(exc) or None
         except (ValueError, TypeError, KeyError, AttributeError):
             pass
+
         raise ClickParseError(
             ParseDiagnostic(
                 kind="invalid_type",
                 argument=argument_label(param) if param else None,
                 expected=expected_value_description(self.func),
+                detail=detail,
             ),
             ctx=ctx,
             param=param,

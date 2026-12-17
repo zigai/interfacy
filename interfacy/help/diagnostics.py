@@ -57,6 +57,9 @@ def diagnostic_message(diagnostic: ParseDiagnostic) -> str:
         return diagnostic.message
 
     argument = repr(diagnostic.argument) if diagnostic.argument else "argument"
+    if diagnostic.kind == "invalid_type" and diagnostic.detail:
+        return f"invalid value for {argument}: {diagnostic.detail}"
+
     expected = diagnostic.expected or "a valid value"
     messages: dict[DiagnosticKind, str] = {
         "unknown_command": f"unknown command {diagnostic.token!r}",

@@ -358,7 +358,8 @@ class ArgparseSession(BackendSession[ArgumentParser]):
         elif default.is_set:
             kwargs["default"] = default.value
 
-        parser.add_argument(*flags, **kwargs)
+        action = parser.add_argument(*flags, **kwargs)
+        action._interfacy_secret = argument.secret  # type: ignore[attr-defined]
 
     @staticmethod
     def _native_nargs(argument: Argument, relaxed: bool) -> str | int | None:

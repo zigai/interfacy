@@ -504,3 +504,91 @@ def test_redirected_diagnostics_are_plain_and_wrap_at_terminal_width(
     assert captured.out == ""
     assert "\x1b[" not in captured.err
     assert max(map(len, captured.err.splitlines())) <= 38
+
+
+def test_param_bounds_validator_secret_env_hide_default_and_temporal_metavars(
+    parser: Interfacy,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from datetime import date, datetime, timedelta
+    from typing import NewType
+
+    from interfacy import Param, params
+
+    UserId = NewType("UserId", int)
+
+    def check_token(val: str) -> str:
+        if len(val) < 8:
+            raise ValueError("token too short")
+
+        return val
+
+    def check_host(val: str) -> str:
+        if " " in val:
+            raise ValueError("host must not contain spaces")
+
+        return val
+
+    @params(
+        port=Param(min=1, max=65535, env="APP_PORT"),
+        host=Param(validator=check_host, hide_default=True),
+        token=Param(validator=check_token, secret=True),
+    )
+    def serve(
+        port: int = 8080,
+        host: str = "127.0.0.1",
+        token: str = "default-token",
+        timeout: timedelta = timedelta(seconds=30),
+        since: datetime | None = None,
+        day: date | None = None,
+        uid: UserId = UserId(1),
+    ) -> tuple[int, str, str]:
+        del timeout, since, day, uid
+        return port, host, token
+
+    parser.add_command(serve)
+
+    # Bounds failure surfaces safe range reason without echoing raw input
+    with pytest.raises(UsageError) as err:
+        parser.invoke(args=["--port", "70000"])
+
+    assert err.value.exit_code == 2
+    assert "must be between 1 and 65535" in str(err.value)
+    assert "70000" not in str(err.value)
+
+    # Custom validator surfaces safe reason on non-secret parameter
+    with pytest.raises(UsageError) as host_err:
+        parser.invoke(args=["--host", "bad host"])
+
+    assert "host must not contain spaces" in str(host_err.value)
+    assert "bad host" not in str(host_err.value)
+
+    # Secret parameter suppresses both raw input AND validator detail
+    with pytest.raises(UsageError) as secret_err:
+        parser.invoke(args=["--token", "abc"])
+
+    assert "abc" not in str(secret_err.value)
+    assert "token too short" not in str(secret_err.value)
+
+    # Help renders <1-65535>, [env: APP_PORT] before [default: 8080], hides host default,
+    # and uses semantic temporal/NewType metavars
+    with pytest.raises(SystemExit) as help_exit:
+        parser.run(args=["--help"])
+
+    assert help_exit.value.code == 0
+    help_text = capsys.readouterr().out
+    assert "<1-65535>" in help_text
+    assert "[env: APP_PORT] [default: 8080]" in help_text
+    assert "127.0.0.1" not in help_text
+    assert "<duration>" in help_text
+    assert "<timestamp>" in help_text
+    assert "<date>" in help_text
+    assert "<int>" in help_text
+
+    # Boolean parameter rejects min/max
+    @params(flag=Param(min=0))
+    def bad_bool(flag: bool = False) -> bool:
+        return flag
+
+    with pytest.raises(ConfigurationError, match="cannot configure boolean parameter"):
+        Interfacy(backend="argparse", print_result=False).invoke(bad_bool, args=[])

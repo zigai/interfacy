@@ -8,7 +8,7 @@ if TYPE_CHECKING:
     from interfacy.schema.nodes import Argument, Command, ParserSchema
 
 from interfacy.common.validation import format_validation_issue, validation_issues
-from interfacy.exceptions import ParseDiagnostic
+from interfacy.exceptions import ArgumentValidationError, ParseDiagnostic
 from interfacy.schema.nodes import ArgumentKind
 from interfacy.schema.values import RepeatedValue, as_sequence, plan_requires_post_conversion
 
@@ -39,8 +39,12 @@ def _normalize_argument_value(
 
         return
 
+    detail: str | None = None
+    issues = None
     try:
         bucket[argument.name] = value_plan.convert(bucket[argument.name], type_parser=type_parser)
+    except ArgumentValidationError as exc:
+        detail = None if argument.secret else (str(exc) or None)
     except (TypeError, ValueError, KeyError) as e:
         issues = validation_issues(e)
     else:
@@ -56,6 +60,7 @@ def _normalize_argument_value(
             command_path=command_path,
             argument=label,
             choices=tuple(str(choice) for choice in argument.choices or ()),
+            detail=detail,
             message=f"{label}: {'; '.join(map(format_validation_issue, issues))}" if issues else "",
         )
     )

@@ -98,6 +98,24 @@ class StandardLayout(HelpLayout):
 
         return f"{description.rstrip()} {choices_block}"
 
+    @classmethod
+    def _with_env_block(
+        cls,
+        description: str,
+        env: str | None,
+    ) -> str:
+        if not env:
+            return description
+
+        if f"[env: {env.lower()}]" in cls._normalize_whitespace(description).lower():
+            return description
+
+        env_block = f"[env: {env}]"
+        if not description:
+            return env_block
+
+        return f"{description.rstrip()} {env_block}"
+
     def format_argument(
         self,
         arg: "Argument",
@@ -110,6 +128,7 @@ class StandardLayout(HelpLayout):
             else None
         )
         description = self._with_choices_block(description, choices)
+        description = self._with_env_block(description, arg.env)
         has_default = self._arg_has_default(arg)
         default_value = arg.argument_default.value
 

@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from strto import StrToTypeParser
 
-from interfacy.exceptions import ParseDiagnostic
+from interfacy.exceptions import ArgumentValidationError, ParseDiagnostic
 from interfacy.help.diagnostics import diagnostic_message
 from interfacy.introspection.type_parsers import expected_value_description
 from interfacy.schema.nodes import Argument, Command, ParserSchema
@@ -339,7 +339,7 @@ class AncestorOptions:
         return list(args[start + 1 : end])
 
     @staticmethod
-    def _parse_option_values(
+    def _parse_option_values(  # noqa: C901
         argument: Argument,
         raw_values: Sequence[str],
         *,
@@ -363,24 +363,35 @@ class AncestorOptions:
         )
         plan = argument.value_plan
         if plan is not None and plan_requires_post_conversion(plan, required=argument.required):
+            detail: str | None = None
             try:
                 return plan.convert(raw_values, type_parser=type_parser)
+            except ArgumentValidationError as exc:
+                detail = None if argument.secret else (str(exc) or None)
             except (TypeError, ValueError, KeyError, AttributeError):
                 pass
-            raise InterspersedOptionValueError(diagnostic)
+
+            raise InterspersedOptionValueError(
+                replace(diagnostic, detail=detail) if detail else diagnostic
+            )
 
         parse = argument.parser
         values: list[Any] = []
         for raw_value in raw_values:
+            detail = None
             try:
                 value = parse(raw_value) if parse is not None else raw_value
+            except ArgumentValidationError as exc:
+                detail = None if argument.secret else (str(exc) or None)
             except (TypeError, ValueError, KeyError, AttributeError):
                 pass
             else:
                 values.append(value)
                 continue
 
-            raise InterspersedOptionValueError(diagnostic)
+            raise InterspersedOptionValueError(
+                replace(diagnostic, detail=detail) if detail else diagnostic
+            )
 
         if argument.value_shape.name == "LIST":
             return values

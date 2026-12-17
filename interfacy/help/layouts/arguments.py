@@ -1,6 +1,7 @@
 """Argument row building for help layouts."""
 
 from collections.abc import Callable, Sequence
+from datetime import date, datetime, timedelta
 from enum import Enum
 from pathlib import PurePath
 from typing import TYPE_CHECKING, Annotated, Any
@@ -159,8 +160,27 @@ _SCALAR_METAVARS: dict[type[Any], str] = {
 }
 
 
+def _special_type_metavar(inner: type[Any]) -> str | None:
+    if issubclass(inner, PurePath):
+        return "path"
+
+    if issubclass(inner, timedelta):
+        return "duration"
+
+    if issubclass(inner, datetime):
+        return "timestamp"
+
+    if issubclass(inner, date):
+        return "date"
+
+    return _SCALAR_METAVARS.get(inner)
+
+
 def _semantic_value_metavar(annotation: Any) -> str:
     inner = resolve_type_alias(unwrap_optional(annotation)[0])
+    while (supertype := getattr(inner, "__supertype__", None)) is not None:
+        inner = resolve_type_alias(unwrap_optional(supertype)[0])
+
     origin = type_origin(inner)
     if origin is Annotated:
         return _semantic_value_metavar(type_args(inner)[0])
@@ -169,8 +189,8 @@ def _semantic_value_metavar(annotation: Any) -> str:
     if choices:
         return _inline_choice_metavar(choices)
 
-    if isinstance(inner, type) and issubclass(inner, PurePath):
-        return "path"
+    if isinstance(inner, type) and (special := _special_type_metavar(inner)) is not None:
+        return special
 
     args = type_args(inner)
     if args and origin in (list, set, frozenset, tuple):
@@ -179,7 +199,7 @@ def _semantic_value_metavar(annotation: Any) -> str:
 
         return ",".join(_semantic_value_metavar(item) for item in args)
 
-    return _SCALAR_METAVARS.get(inner, "value") if isinstance(inner, type) else "value"
+    return "value"
 
 
 def _plan_metavars(plan: ArgumentValue) -> tuple[str, ...]:
@@ -222,6 +242,19 @@ def format_metavar_token(name: str, *, variadic: bool = False) -> str:
     return f"<{name}>"
 
 
+def _range_metavar_atom(min_value: int | float | None, max_value: int | float | None) -> str | None:
+    if min_value is not None and max_value is not None:
+        return f"{min_value}-{max_value}"
+
+    if min_value is not None:
+        return f">={min_value}"
+
+    if max_value is not None:
+        return f"<={max_value}"
+
+    return None
+
+
 def argument_metavar(
     arg: "Argument",
     *,
@@ -243,6 +276,8 @@ def argument_metavar(
         atoms = (explicit,) * group_size
     elif arg.choices:
         atoms = (_inline_choice_metavar(arg.choices),) * group_size
+    elif (range_atom := _range_metavar_atom(arg.min_value, arg.max_value)) is not None:
+        atoms = (range_atom,) * group_size
     elif isinstance(plan, (FixedTupleValue, ObjectValue)):
         atoms = _plan_metavars(plan)
     else:

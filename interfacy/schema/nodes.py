@@ -139,6 +139,10 @@ class Argument:
     parent_is_optional: bool = False
     model_default: Any = MODEL_DEFAULT_UNSET
     is_help_action: bool = False
+    env: str | None = None
+    min_value: int | float | None = None
+    max_value: int | float | None = None
+    secret: bool = False
     metadata: dict[str, Any] = field(default_factory=dict)
     value_plan: ArgumentValue | None = None
 

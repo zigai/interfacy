@@ -24,6 +24,7 @@ class ParseDiagnostic:
     token: str | None = None
     choices: tuple[str, ...] = ()
     expected: str | None = None
+    detail: str | None = None
     message: str = ""
 
     def __post_init__(self) -> None:
@@ -33,6 +34,10 @@ class ParseDiagnostic:
 
 class InterfacyError(Exception):
     """Base exception for Interfacy errors."""
+
+
+class ArgumentValidationError(ValueError):
+    """Raise from an argument validator or range check to surface a safe reason in diagnostics."""
 
 
 class CommandError(Exception):
@@ -133,6 +138,7 @@ class PipeInputError(InterfacyError):
 
 
 __all__ = [
+    "ArgumentValidationError",
     "CommandError",
     "CommandImportError",
     "ConfigurationError",

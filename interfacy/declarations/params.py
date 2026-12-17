@@ -130,6 +130,12 @@ class Param:
     metavar: str | None = None
     default_text: str | None = None
     boolean_mode: BooleanMode | str = BooleanMode.AUTO
+    env: str | None = None
+    min: int | float | None = None
+    max: int | float | None = None
+    validator: Callable[[Any], Any] | None = None
+    secret: bool = False
+    hide_default: bool = False
 
     def __post_init__(self) -> None:
         if self.kind not in ("auto", "option", "positional"):
@@ -177,12 +183,42 @@ class Param:
 
             self.default_text = default_text
 
+        self._validate_metadata_fields()
         self.kind = kind
         self.flags = flags
         self.negative_flags = negative_flags
         self.long = long
         self.short = short
         self.boolean_mode = boolean_mode
+
+    def _validate_metadata_fields(self) -> None:
+        if self.env is not None:
+            if not isinstance(self.env, str) or not self.env.strip():
+                raise ConfigurationError("Param.env must be a non-empty string or None")
+
+            self.env = self.env.strip()
+
+        if self.min is not None and (
+            isinstance(self.min, bool) or not isinstance(self.min, (int, float))
+        ):
+            raise ConfigurationError("Param.min must be an int, float, or None")
+
+        if self.max is not None and (
+            isinstance(self.max, bool) or not isinstance(self.max, (int, float))
+        ):
+            raise ConfigurationError("Param.max must be an int, float, or None")
+
+        if self.min is not None and self.max is not None and self.min > self.max:
+            raise ConfigurationError("Param.min cannot be greater than Param.max")
+
+        if self.validator is not None and not callable(self.validator):
+            raise ConfigurationError("Param.validator must be callable or None")
+
+        if not isinstance(self.secret, bool):
+            raise ConfigurationError("Param.secret must be a boolean")
+
+        if not isinstance(self.hide_default, bool):
+            raise ConfigurationError("Param.hide_default must be a boolean")
 
     @property
     def has_flag_overrides(self) -> bool:

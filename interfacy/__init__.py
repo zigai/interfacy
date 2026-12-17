@@ -8,6 +8,7 @@ if TYPE_CHECKING:
     from interfacy.declarations.groups import CommandGroup
     from interfacy.declarations.params import BooleanMode, Param, params
     from interfacy.exceptions import (
+        ArgumentValidationError,
         CommandError,
         CommandImportError,
         ConfigurationError,
@@ -26,6 +27,7 @@ if TYPE_CHECKING:
 
 
 _EXPORTS = {
+    "ArgumentValidationError": ("interfacy.exceptions", "ArgumentValidationError"),
     "BooleanMode": ("interfacy.declarations.params", "BooleanMode"),
     "ConfigurationError": ("interfacy.exceptions", "ConfigurationError"),
     "CommandError": ("interfacy.exceptions", "CommandError"),
@@ -69,6 +71,7 @@ def __getattr__(name: str) -> Any:
 
 __all__ = [
     "UNSET",
+    "ArgumentValidationError",
     "BooleanMode",
     "CommandError",
     "CommandGroup",

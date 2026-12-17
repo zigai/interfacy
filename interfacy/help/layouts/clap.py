@@ -129,6 +129,11 @@ class ClapLayout(HelpLayout):
             )
             parts.append(f"[{self.choices_label_text} {values}]")
 
+        if arg.env:
+            env_label = self._style_token("env:", self.style.extra_data)
+            env_value = self._style_token(arg.env, self.style.default)
+            parts.append(f"[{env_label} {env_value}]")
+
         if self._arg_has_default(arg):
             label = self._style_token(self.default_label_text, self.style.extra_data)
             value = self._style_token(self._format_default_for_help(arg), self.style.default)

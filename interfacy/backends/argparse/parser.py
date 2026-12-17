@@ -26,7 +26,12 @@ from interfacy.backends.argparse.namespaces import (
 )
 from interfacy.common.debug import get_logger
 from interfacy.common.terminal import get_terminal_width
-from interfacy.exceptions import InterfacyExit, ParseDiagnostic, UsageError
+from interfacy.exceptions import (
+    ArgumentValidationError,
+    InterfacyExit,
+    ParseDiagnostic,
+    UsageError,
+)
 from interfacy.help import StandardLayout
 from interfacy.help.content import HelpRenderer
 from interfacy.help.diagnostics import (
@@ -926,8 +931,12 @@ class ArgumentParser(argparse.ArgumentParser):
         if not callable(parse_func):
             raise TypeError("Argument type must be callable")
 
+        detail: str | None = None
         try:
             return parse_func(arg_string)
+        except ArgumentValidationError as exc:
+            if not getattr(action, "_interfacy_secret", False):
+                detail = str(exc) or None
         except (argparse.ArgumentTypeError, TypeError, ValueError, KeyError, AttributeError):
             # strto raises AttributeError for JSON of the wrong shape, such as a list for a dict.
             pass
@@ -939,6 +948,7 @@ class ArgumentParser(argparse.ArgumentParser):
                 argument=self._argument_label(action),
                 choices=tuple(str(choice) for choice in action.choices) if action.choices else (),
                 expected=expected_value_description(parse_func),
+                detail=detail,
             )
         )
 
