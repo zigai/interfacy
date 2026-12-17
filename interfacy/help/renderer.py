@@ -288,6 +288,13 @@ class SchemaHelpRenderer:
                 )
                 layout.help_position = max(base_position, widest_flag + 2)
 
+            if command.subcommands:
+                subcommand_help = layout.get_help_for_multiple_commands(
+                    command.subcommands,
+                    rules=command.help_subcommand_sort_effective,
+                )
+                sections.append(HelpSection("commands", subcommand_help))
+
             positionals_section = self._render_argument_section(
                 "positional arguments", positionals, aligned_arguments=all_arguments
             )
@@ -302,13 +309,6 @@ class SchemaHelpRenderer:
             )
             if options_section is not None:
                 sections.append(HelpSection("options", options_section))
-
-            if command.subcommands:
-                subcommand_help = layout.get_help_for_multiple_commands(
-                    command.subcommands,
-                    rules=command.help_subcommand_sort_effective,
-                )
-                sections.append(HelpSection("commands", subcommand_help))
 
             epilog_block = self._build_epilog_block(command, parser_epilog)
             if epilog_block is not None:
@@ -479,6 +479,10 @@ class SchemaHelpRenderer:
             description=schema.description,
         )
 
+        if schema.commands:
+            commands = layout.get_help_for_multiple_commands(schema.commands)
+            sections.append(HelpSection("commands", commands))
+
         help_arg = self._get_help_argument()
         root_options = self._ordered_option_arguments(
             [],
@@ -495,10 +499,6 @@ class SchemaHelpRenderer:
             )
             if options is not None:
                 sections.append(HelpSection("options", options))
-
-        if schema.commands:
-            commands = layout.get_help_for_multiple_commands(schema.commands)
-            sections.append(HelpSection("commands", commands))
 
         if schema.epilog:
             sections.append(HelpSection("epilog", schema.epilog))

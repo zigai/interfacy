@@ -476,3 +476,16 @@ class TestPipeTargets:
 
         assert parser.invoke(args=["greet", "Ada"]) == "Hello, Ada!"
         assert parser.invoke(args=["pow", "-e", "2"]) == 16
+
+
+@pytest.mark.parametrize("backend", ["argparse", "click"])
+@pytest.mark.parametrize("args", [["--help"], ["math", "--help"]], ids=["root", "group"])
+def test_help_lists_commands_before_options(backend: str, args: list[str], capsys) -> None:
+    parser = Interfacy(backend=backend)
+    parser.add_command(greet)
+    parser.add_command(Math)
+
+    parser.invoke(args=args)
+
+    lines = [line.lower() for line in capsys.readouterr().out.splitlines()]
+    assert lines.index("commands:") < lines.index("options:")
