@@ -87,7 +87,9 @@ class SchemaDescriptor:
         """Describe every command path and argument in ``schema``."""
         paths: list[tuple[str, ...]] = []
         deferred_paths: list[tuple[str, ...]] = []
-        arguments: list[ArgumentDescriptor] = []
+        arguments: list[ArgumentDescriptor] = [
+            ArgumentDescriptor.from_argument((), argument) for argument in schema.global_options
+        ]
 
         def visit(command: Command, path: tuple[str, ...]) -> None:
             paths.append(path)

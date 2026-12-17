@@ -164,6 +164,7 @@ class SchemaHelpRenderer:
             command,
             prog,
             parser_executable_flags=schema.executable_flags if command.parent_path == () else None,
+            parser_global_options=schema.global_options,
             stream=stream,
             concise=concise,
         )
@@ -174,6 +175,7 @@ class SchemaHelpRenderer:
         prog: str,
         *,
         parser_executable_flags: list[ExecutableFlag] | None = None,
+        parser_global_options: list[Argument] | None = None,
         stream: TextIO | None = None,
         concise: bool = False,
     ) -> str:
@@ -185,6 +187,7 @@ class SchemaHelpRenderer:
             prog (str): Program name or invocation prefix.
             parser_executable_flags (list[ExecutableFlag] | None): Parser-level flags shown
                 with the command's own options.
+            parser_global_options (list[Argument] | None): Parser-level global options.
             stream (TextIO | None): Stream that decides whether usage is styled.
             concise (bool): Collapse optional flags into ``[OPTIONS]`` even when the layout
                 lists each one.
@@ -194,6 +197,7 @@ class SchemaHelpRenderer:
                 command,
                 prog,
                 parser_executable_flags=parser_executable_flags,
+                parser_global_options=parser_global_options,
                 stream=stream,
                 concise=concise,
             )
@@ -223,6 +227,7 @@ class SchemaHelpRenderer:
                         parser_description=schema.description,
                         parser_epilog=schema.epilog,
                         parser_executable_flags=schema.executable_flags,
+                        parser_global_options=schema.global_options,
                         parser_schema=schema,
                     )
 
@@ -238,6 +243,7 @@ class SchemaHelpRenderer:
         parser_description: str | None = None,
         parser_epilog: str | None = None,
         parser_executable_flags: list[ExecutableFlag] | None = None,
+        parser_global_options: list[Argument] | None = None,
         parser_schema: ParserSchema | None = None,
     ) -> str:
         """
@@ -250,6 +256,7 @@ class SchemaHelpRenderer:
             parser_epilog (str | None): Optional parser-level epilog text.
             parser_executable_flags (list[ExecutableFlag] | None): Parser-level executable
                 flags to merge into single-command help output.
+            parser_global_options (list[Argument] | None): Parser-level global options.
             parser_schema (ParserSchema | None): Parser schema owning the rendered command.
         """
         with self._render_scope():
@@ -262,15 +269,40 @@ class SchemaHelpRenderer:
                 parser_executable_flags=parser_executable_flags,
                 rules=command.help_option_sort_effective,
             )
+            raw_global_options = (
+                parser_global_options
+                if parser_global_options is not None
+                else (parser_schema.global_options if parser_schema is not None else None)
+            )
+            global_options = (
+                layout.order_option_arguments_for_help(
+                    list(raw_global_options),
+                    rules=(
+                        parser_schema.help_option_sort_effective
+                        if parser_schema is not None
+                        else command.help_option_sort_effective
+                    ),
+                )
+                if raw_global_options
+                else []
+            )
             help_arg = self._get_help_argument()
 
             layout.prepare_default_field_width_for_arguments(
-                [*([help_arg] if help_arg is not None else []), *positionals, *options]
+                [
+                    *([help_arg] if help_arg is not None else []),
+                    *positionals,
+                    *options,
+                    *global_options,
+                ]
             )
 
             sections: list[HelpSection] = []
             usage = self._build_usage(
-                command, prog, parser_executable_flags=parser_executable_flags
+                command,
+                prog,
+                parser_executable_flags=parser_executable_flags,
+                parser_global_options=global_options,
             )
             description = parser_description or command.description
             self._append_usage_and_description(
@@ -278,7 +310,7 @@ class SchemaHelpRenderer:
             )
 
             options_with_help = [*([help_arg] if help_arg is not None else []), *options]
-            all_arguments = [*positionals, *options_with_help]
+            all_arguments = [*positionals, *options_with_help, *global_options]
             if all_arguments and not layout._use_template_layout():
                 base_position = (
                     layout.help_position if isinstance(layout.help_position, int) else 32
@@ -309,6 +341,14 @@ class SchemaHelpRenderer:
             )
             if options_section is not None:
                 sections.append(HelpSection("options", options_section))
+
+            global_options_section = self._render_argument_section(
+                "global options",
+                global_options,
+                aligned_arguments=all_arguments,
+            )
+            if global_options_section is not None:
+                sections.append(HelpSection("global_options", global_options_section))
 
             epilog_block = self._build_epilog_block(command, parser_epilog)
             if epilog_block is not None:
@@ -485,7 +525,7 @@ class SchemaHelpRenderer:
 
         help_arg = self._get_help_argument()
         root_options = self._ordered_option_arguments(
-            [],
+            list(schema.global_options),
             schema.executable_flags,
             rules=schema.help_option_sort_effective,
         )
@@ -525,6 +565,7 @@ class SchemaHelpRenderer:
         prog: str,
         *,
         parser_executable_flags: list[ExecutableFlag] | None = None,
+        parser_global_options: list[Argument] | None = None,
         stream: TextIO | None = None,
         concise: bool = False,
     ) -> str:
@@ -541,7 +582,11 @@ class SchemaHelpRenderer:
 
         parts: list[str] = [self._style_usage_text(self._normalize_prog(prog), stream=stream)]
         if self.layout.compact_options_usage or concise:
-            has_optional = help_arg is not None or any(not arg.required for arg in options)
+            has_optional = (
+                help_arg is not None
+                or any(not arg.required for arg in options)
+                or any(not arg.required for arg in (parser_global_options or ()))
+            )
             if has_optional or not concise:
                 parts.append("[OPTIONS]")
 
@@ -551,6 +596,7 @@ class SchemaHelpRenderer:
                 parts.append(self._usage_token_for_option(help_arg))
 
             parts.extend(self._usage_token_for_option(arg) for arg in options)
+            parts.extend(self._usage_token_for_option(arg) for arg in (parser_global_options or ()))
 
         for arg in positionals:
             name = self.layout._positional_metavar(arg)

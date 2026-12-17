@@ -99,6 +99,9 @@ def normalize_schema_values(
     schema: ParserSchema, namespace: dict[str, Any], *, type_parser: StrToTypeParser | None
 ) -> None:
     """Normalize present command buckets after a backend has canonicalized their names."""
+    for argument in schema.global_options:
+        _normalize_argument_value(argument, namespace, type_parser=type_parser, command_path=())
+
     if len(schema.commands) == 1:
         command = next(iter(schema.commands.values()))
         bucket = (

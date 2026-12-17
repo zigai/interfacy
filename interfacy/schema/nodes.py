@@ -250,6 +250,7 @@ class ParserSchema:
     pipe_targets: PipeTargets | None
     metadata: dict[str, Any] = field(default_factory=dict)
     executable_flags: list[ExecutableFlag] = field(default_factory=list)
+    global_options: list[Argument] = field(default_factory=list)
     help_option_sort_effective: list[HelpOptionSortRule] | None = None
     help_subcommand_sort_effective: list[HelpSubcommandSortRule] | None = None
     help_flags: tuple[str, ...] = ("--help",)

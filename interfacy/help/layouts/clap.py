@@ -24,6 +24,7 @@ class ClapLayout(HelpLayout):
             "positional arguments": "Arguments",
             "optional arguments": "Options",
             "options": "Options",
+            "global options": "Global Options",
             "subcommands": "Commands",
             "commands": "Commands",
             "commands:": "Commands",

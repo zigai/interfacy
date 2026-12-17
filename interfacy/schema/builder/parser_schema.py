@@ -21,7 +21,11 @@ from interfacy.schema.builder.settings import (
     resolve_effective_command_settings,
 )
 from interfacy.schema.nodes import Command, ParserSchema
-from interfacy.schema.validation import validate_parser_schema, validate_schema_executable_flags
+from interfacy.schema.validation import (
+    validate_parser_schema,
+    validate_schema_executable_flags,
+    validate_schema_global_options,
+)
 
 
 @dataclass
@@ -108,6 +112,7 @@ class ParserSchemaBuilder:
             )
 
         validate_schema_executable_flags(schema, help_flags=self.context.help_flags)
+        validate_schema_global_options(schema, help_flags=self.context.help_flags)
 
         return schema
 

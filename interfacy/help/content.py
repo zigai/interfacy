@@ -10,6 +10,7 @@ HelpSectionKind = Literal[
     "description",
     "positionals",
     "options",
+    "global_options",
     "commands",
     "epilog",
 ]

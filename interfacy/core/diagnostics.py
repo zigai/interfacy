@@ -102,9 +102,24 @@ def render_diagnostic(
     )
 
 
+def _argument_option_tokens(argument: Any) -> list[str]:
+    if argument.kind is not ArgumentKind.OPTION:
+        return []
+
+    tokens = list(argument.flags)
+    if argument.boolean_behavior is not None:
+        tokens.extend(argument.boolean_behavior.positive_flags)
+        tokens.extend(argument.boolean_behavior.negative_flags)
+
+    return tokens
+
+
 def option_flags(schema: ParserSchema, command_path: tuple[str, ...]) -> tuple[str, ...]:
     flags = [*schema.help_flags]
     flags.extend(flag for action in schema.executable_flags for flag in action.flags)
+    for argument in schema.global_options:
+        flags.extend(_argument_option_tokens(argument))
+
     chain: list[Command] = []
     commands = schema.commands
     if len(commands) == 1 and not schema.is_multi_command:
@@ -123,13 +138,7 @@ def option_flags(schema: ParserSchema, command_path: tuple[str, ...]) -> tuple[s
 
     for command in chain:
         for argument in (*command.initializer, *command.arguments):
-            if argument.kind is not ArgumentKind.OPTION:
-                continue
-
-            flags.extend(argument.flags)
-            if argument.boolean_behavior is not None:
-                flags.extend(argument.boolean_behavior.positive_flags)
-                flags.extend(argument.boolean_behavior.negative_flags)
+            flags.extend(_argument_option_tokens(argument))
 
         flags.extend(flag for action in command.executable_flags for flag in action.flags)
 

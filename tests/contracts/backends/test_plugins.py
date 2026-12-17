@@ -708,6 +708,162 @@ def test_supplied_exposed_on_after_parse_and_execute_contexts(backend: str) -> N
 
 
 @pytest.mark.parametrize("backend", ["argparse", "click"])
+def test_global_options_parse_before_and_after_subcommand_and_render_help(
+    backend: str,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    if backend == "click":
+        pytest.importorskip("click")
+
+    from interfacy.declarations.params import BooleanMode
+    from interfacy.help import ClapLayout
+    from interfacy.schema.nodes import (
+        Argument,
+        ArgumentDefault,
+        ArgumentKind,
+        BooleanBehavior,
+        ValueShape,
+    )
+    from interfacy.schema.values import ValueCardinality
+
+    captured: dict[str, Any] = {}
+
+    class GlobalConfigFlagPlugin(InterfacyPlugin):
+        name = "global_config_flag"
+
+        def transform_schema(self, context, schema):
+            del context
+            schema.global_options.extend(
+                [
+                    Argument(
+                        name="_cfg",
+                        display_name="config",
+                        kind=ArgumentKind.OPTION,
+                        value_shape=ValueShape.SINGLE,
+                        flags=("--config",),
+                        required=False,
+                        cardinality=ValueCardinality(1, 1, 1),
+                        argument_default=ArgumentDefault.absent(),
+                        help="Config file path",
+                        type=str,
+                        parser=None,
+                        metavar="path",
+                        env="APP_CONFIG",
+                    ),
+                    Argument(
+                        name="_no_cfg",
+                        display_name="no-config",
+                        kind=ArgumentKind.OPTION,
+                        value_shape=ValueShape.FLAG,
+                        flags=("--no-config",),
+                        required=False,
+                        cardinality=ValueCardinality(0, 0, 0),
+                        argument_default=ArgumentDefault.present(
+                            value=False, suppress_help_default=True
+                        ),
+                        help="Ignore config files",
+                        type=bool,
+                        parser=None,
+                        boolean_behavior=BooleanBehavior(
+                            positive_flags=("--no-config",),
+                            negative_flags=(),
+                            default=False,
+                            mode=BooleanMode.POSITIVE_ONLY,
+                        ),
+                    ),
+                ]
+            )
+
+            return schema
+
+        def after_parse(self, context: AfterParseContext, namespace: dict[str, Any]):
+            captured["cfg"] = namespace.pop("_cfg", None)
+            captured["no_cfg"] = namespace.pop("_no_cfg", False)
+            captured["supplied"] = dict(context.supplied or {})
+
+            return namespace
+
+    def serve(port: int = 8080) -> int:
+        return port
+
+    def status() -> str:
+        return "ok"
+
+    cli = Interfacy(
+        backend=backend,
+        print_result=False,
+        help_layout=ClapLayout(),
+        plugins=[GlobalConfigFlagPlugin()],
+    )
+    cli.add_command(serve)
+    cli.add_command(status)
+
+    # Before subcommand
+    assert cli.invoke(args=["--config", "a.toml", "serve", "--port", "9000"]) == 9000
+    assert captured["cfg"] == "a.toml"
+    assert captured["no_cfg"] is False
+    assert captured["supplied"]["_cfg"] == "a.toml"
+
+    # After subcommand
+    assert cli.invoke(args=["serve", "--port", "9001", "--no-config"]) == 9001
+    assert captured["cfg"] is None
+    assert captured["no_cfg"] is True
+    assert captured["supplied"]["_no_cfg"] is True
+
+    # Help shows Global Options on subcommand with [env: APP_CONFIG]
+    with pytest.raises(SystemExit) as help_exit:
+        cli.run(args=["serve", "--help"])
+
+    assert help_exit.value.code == 0
+    help_text = capsys.readouterr().out
+    assert "Global Options:" in help_text
+    assert "--config <path>" in help_text
+    assert "[env: APP_CONFIG]" in help_text
+    assert "--no-config" in help_text
+
+
+@pytest.mark.parametrize("backend", ["argparse", "click"])
+def test_global_options_collision_is_rejected(backend: str) -> None:
+    if backend == "click":
+        pytest.importorskip("click")
+
+    from interfacy.exceptions import ReservedFlagError
+    from interfacy.schema.nodes import Argument, ArgumentDefault, ArgumentKind, ValueShape
+    from interfacy.schema.values import ValueCardinality
+
+    class CollidingGlobalPlugin(InterfacyPlugin):
+        name = "colliding_global"
+
+        def transform_schema(self, context, schema):
+            del context
+            schema.global_options.append(
+                Argument(
+                    name="_port",
+                    display_name="port",
+                    kind=ArgumentKind.OPTION,
+                    value_shape=ValueShape.SINGLE,
+                    flags=("--port",),
+                    required=False,
+                    cardinality=ValueCardinality(1, 1, 1),
+                    argument_default=ArgumentDefault.absent(),
+                    help="Colliding option",
+                    type=str,
+                    parser=None,
+                )
+            )
+
+            return schema
+
+    def serve(port: int = 8080) -> int:
+        return port
+
+    cli = Interfacy(backend=backend, print_result=False, plugins=[CollidingGlobalPlugin()])
+    cli.add_command(serve)
+    with pytest.raises(ReservedFlagError):
+        cli.build_parser_schema()
+
+
+@pytest.mark.parametrize("backend", ["argparse", "click"])
 def test_injected_type_and_plugin_build_command_work_for_functions_and_classes(
     backend: str,
     capsys: pytest.CaptureFixture[str],

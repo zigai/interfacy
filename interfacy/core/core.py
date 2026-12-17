@@ -847,12 +847,20 @@ class InterfacyCore:
             root_flags=root_flags,
         )
         schema = self._build_selected(selected)
-        # Schema plugins can add names, so route again by the names the backend will see.
+        root_value_flags = {
+            flag
+            for argument in schema.global_options
+            if argument.boolean_behavior is None and argument.cardinality.maximum_values != 0
+            for flag in argument.flags
+            if flag.startswith("-")
+        }
+        # Schema plugins can add names or global options, so route again by what the backend sees.
         reached = select_commands(
             schema.commands,
             routing_args,
             allow_args_from_file=from_file,
             root_flags=root_flags,
+            root_value_flags=root_value_flags,
         )
         if reached <= selected:
             return selected, schema

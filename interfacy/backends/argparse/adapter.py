@@ -194,6 +194,9 @@ class ArgparseSession(BackendSession[ArgumentParser]):
         )
         if use_root_selection:
             self._add_executable_flags(parser, schema.executable_flags)
+            for argument in schema.global_options:
+                self._add_argument(parser, argument, relaxed)
+
             subparsers = parser.add_subparsers(
                 dest=COMMAND_KEY,
                 required=not relaxed,
@@ -221,6 +224,9 @@ class ArgparseSession(BackendSession[ArgumentParser]):
             raise ConfigurationError("No commands were provided")
 
         parser.set_schema(None)
+        for argument in schema.global_options:
+            self._add_argument(parser, argument, relaxed)
+
         self._apply_command(
             parser,
             single,

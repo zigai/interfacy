@@ -11,22 +11,35 @@ def select_commands(
     *,
     allow_args_from_file: bool,
     root_flags: Collection[str],
+    root_value_flags: Collection[str] = (),
 ) -> frozenset[str]:
     """
     Return the canonical names of the top-level commands that ``args`` can reach.
 
-    Root options take no values, so the first token that is not an option names the command.
-    An argument file before that token can name any command.
+    Root options listed in ``root_value_flags`` consume one following token. An argument
+    file before the command token can name any command.
     """
     if len(commands) == 1:
         return frozenset(commands)
 
-    for arg in args:
+    index = 0
+    while index < len(args):
+        arg = args[index]
+        if arg == "--":
+            return frozenset()
+
         if arg in root_flags:
             return frozenset()
+
         if allow_args_from_file and arg.startswith("@"):
             return frozenset(commands)
+
         if arg.startswith("-"):
+            if arg in root_value_flags:
+                index += 2
+            else:
+                index += 1
+
             continue
 
         command = find_command(commands, arg)

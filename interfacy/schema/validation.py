@@ -107,6 +107,13 @@ def argument_option_strings(arguments: Sequence[Argument]) -> set[str]:
             continue
 
         option_strings.update(flag for flag in argument.flags if flag.startswith("-"))
+        if argument.boolean_behavior is not None:
+            option_strings.update(
+                flag for flag in argument.boolean_behavior.positive_flags if flag.startswith("-")
+            )
+            option_strings.update(
+                flag for flag in argument.boolean_behavior.negative_flags if flag.startswith("-")
+            )
 
     return option_strings
 
@@ -277,6 +284,48 @@ def validate_schema_executable_flags(schema: ParserSchema, *, help_flags: Sequen
     )
 
 
+def validate_schema_global_options(schema: ParserSchema, *, help_flags: Sequence[str]) -> None:
+    """
+    Validate parser-root global options against help flags, executable flags, and root options.
+
+    Args:
+        schema (ParserSchema): Finalized schema.
+        help_flags (Sequence[str]): Help flag spellings.
+
+    Raises:
+        ConfigurationError: A global option entry is not an option Argument.
+        ReservedFlagError: A global option collides with another root flag.
+    """
+    if not schema.global_options:
+        return
+
+    taken: set[str] = set(help_flags) | executable_flag_tokens(schema.executable_flags)
+    commands = list(schema.commands.values())
+    single_cmd = commands[0] if len(commands) == 1 else None
+    use_root_selection = schema.is_multi_command or (
+        single_cmd is not None and single_cmd.command_type == "group" and not single_cmd.is_leaf
+    )
+    if not use_root_selection and single_cmd is not None:
+        if single_cmd.is_leaf:
+            taken |= command_option_strings(single_cmd)
+        else:
+            taken |= argument_option_strings(single_cmd.initializer)
+            taken |= executable_flag_tokens(single_cmd.executable_flags)
+
+    for argument in schema.global_options:
+        if not isinstance(argument, Argument) or argument.kind is not ArgumentKind.OPTION:
+            raise ConfigurationError(
+                "ParserSchema.global_options must contain only option arguments"
+            )
+
+        tokens = argument_option_strings((argument,))
+        for token in tokens:
+            if token in taken:
+                raise ReservedFlagError(token)
+
+        taken |= tokens
+
+
 __all__ = [
     "argument_option_strings",
     "command_option_strings",
@@ -289,4 +338,5 @@ __all__ = [
     "validate_parser_schema",
     "validate_positional_order",
     "validate_schema_executable_flags",
+    "validate_schema_global_options",
 ]

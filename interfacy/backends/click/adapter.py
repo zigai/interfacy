@@ -251,6 +251,7 @@ class ClickSession(BackendSession[click.Command]):
                 single,
                 relaxed=relaxed,
                 extra_flags=schema.executable_flags,
+                extra_arguments=schema.global_options,
             )
             root.interfacy_parser_schema = schema
             root.interfacy_help_layout = self._config.help_layout
@@ -258,7 +259,7 @@ class ClickSession(BackendSession[click.Command]):
             return root
 
         params, bindings, suppressed = self._build_params(
-            (),
+            schema.global_options,
             schema.executable_flags,
             relaxed=relaxed,
         )
@@ -289,10 +290,13 @@ class ClickSession(BackendSession[click.Command]):
         *,
         relaxed: bool,
         extra_flags: Sequence[ExecutableFlag] = (),
+        extra_arguments: Sequence[Argument] = (),
     ) -> InterfacyClickCommand | InterfacyClickGroup:
         group_like = bool(command.subcommands) or command.command_type in ("group", "instance")
         arguments = (
-            command.initializer if group_like else [*command.initializer, *command.arguments]
+            [*extra_arguments, *command.initializer]
+            if group_like
+            else [*extra_arguments, *command.initializer, *command.arguments]
         )
         params, bindings, suppressed = self._build_params(
             arguments,
@@ -513,9 +517,10 @@ class ClickSession(BackendSession[click.Command]):
             raise ConfigurationError(f"Unexpected Click root: {type(root)!r}")
 
         if isinstance(root, InterfacyClickGroup) and root.interfacy_is_root:
+            root_namespace, root_supplied = self._context_params_namespace(context, root)
             child_info = self._resolve_child_context(context, root, resources, partial=partial)
             if child_info is None:
-                return {}, {}, self._remaining(context)
+                return root_namespace, root_supplied, self._remaining(context)
 
             key, command, child_context = child_info
             namespace, supplied = self._context_namespace(
@@ -527,8 +532,8 @@ class ClickSession(BackendSession[click.Command]):
             )
 
             return (
-                {COMMAND_KEY: key, key: namespace},
-                {COMMAND_KEY: key, key: supplied},
+                {**root_namespace, COMMAND_KEY: key, key: namespace},
+                {**root_supplied, COMMAND_KEY: key, key: supplied},
                 self._remaining(child_context),
             )
 
@@ -575,14 +580,10 @@ class ClickSession(BackendSession[click.Command]):
 
         return key, command, child_context
 
-    def _context_namespace(
-        self,
+    @staticmethod
+    def _context_params_namespace(
         context: click.Context,
         native: InterfacyClickCommand | InterfacyClickGroup,
-        resources: ResourceStack,
-        *,
-        depth: int,
-        partial: bool,
     ) -> tuple[dict[str, Any], dict[str, Any]]:
         namespace: dict[str, Any] = {}
         supplied: dict[str, Any] = {}
@@ -595,6 +596,19 @@ class ClickSession(BackendSession[click.Command]):
                 continue
 
             namespace[schema_name] = value
+
+        return namespace, supplied
+
+    def _context_namespace(
+        self,
+        context: click.Context,
+        native: InterfacyClickCommand | InterfacyClickGroup,
+        resources: ResourceStack,
+        *,
+        depth: int,
+        partial: bool,
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        namespace, supplied = self._context_params_namespace(context, native)
 
         if not isinstance(native, InterfacyClickGroup) or not native.commands:
             return namespace, supplied

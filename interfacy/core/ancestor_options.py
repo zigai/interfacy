@@ -54,9 +54,7 @@ class AncestorOptions:
         if not normalized_args:
             return normalized_args
 
-        implicit_command = self._single_command_without_root_selection(schema)
-        command_chain = [implicit_command] if implicit_command else []
-        command_token_positions: list[int | None] = [None] if implicit_command else []
+        command_chain, command_token_positions = self._initial_command_chain(schema)
         insertions: dict[int, list[list[str]]] = {}
         removed_indexes: set[int] = set()
 
@@ -121,6 +119,47 @@ class AncestorOptions:
                 for command_path, argument, raw_values in pending
             )
         )
+
+    @classmethod
+    def _initial_command_chain(
+        cls,
+        schema: ParserSchema,
+    ) -> tuple[list[Command], list[int | None]]:
+        implicit_command = cls._single_command_without_root_selection(schema)
+        if implicit_command is not None:
+            if not schema.global_options:
+                return [implicit_command], [None]
+
+            root_owner = Command(
+                obj=implicit_command.obj,
+                canonical_name="",
+                cli_name="",
+                aliases=(),
+                raw_description=None,
+                arguments=[*schema.global_options, *implicit_command.arguments],
+                initializer=list(implicit_command.initializer),
+                subcommands=implicit_command.subcommands,
+                command_type=implicit_command.command_type,
+                is_leaf=implicit_command.is_leaf,
+            )
+
+            return [root_owner], [None]
+
+        if schema.global_options:
+            synthetic_root = Command(
+                obj=None,
+                canonical_name="",
+                cli_name="",
+                aliases=(),
+                raw_description=None,
+                arguments=list(schema.global_options),
+                subcommands=schema.commands,
+                command_type="group",
+                is_leaf=False,
+            )
+            return [synthetic_root], [None]
+
+        return [], []
 
     @staticmethod
     def _single_command_without_root_selection(schema: ParserSchema) -> Command | None:
@@ -407,7 +446,12 @@ class AncestorOptions:
         owner_index: int,
     ) -> tuple[str, ...]:
         root_command = self._single_command_without_root_selection(schema)
-        start = 1 if command_chain and command_chain[0] is root_command else 0
+        start = (
+            1
+            if command_chain
+            and (command_chain[0] is root_command or command_chain[0].canonical_name == "")
+            else 0
+        )
         return tuple(command.cli_name for command in command_chain[start : owner_index + 1])
 
     @staticmethod
